@@ -3,14 +3,53 @@ import type { AuthRequest } from '../types/index';
 import * as bookService from '../services/book.service';
 
 /**
+ * Tìm kiếm và lọc sách (cho độc giả)
+ */
+export async function searchBooks(req: AuthRequest, res: Response): Promise<void> {
+  try {
+    const {
+      q,              // Từ khóa tìm kiếm
+      category_id,    // Lọc theo thể loại
+      year,           // Lọc theo năm xuất bản
+      available_only, // Chỉ sách còn
+      page,           // Trang hiện tại
+      limit           // Số sách mỗi trang
+    } = req.query;
+
+    const filters: any = {};
+
+    if (q) filters.q = String(q);
+    if (category_id) filters.category_id = parseInt(String(category_id));
+    if (year) filters.year = parseInt(String(year));
+    if (available_only === 'true') filters.available_only = true;
+    if (page) filters.page = parseInt(String(page));
+    if (limit) filters.limit = parseInt(String(limit));
+
+    const result = await bookService.searchBooks(filters);
+
+    // Trả về direct response
+    res.json(result);
+  } catch (error) {
+    console.error('Lỗi khi tìm kiếm sách:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Lỗi server khi tìm kiếm sách'
+    });
+  }
+}
+
+/**
  * Lay danh sach tat ca sach
  */
 export async function getAllBooks(req: AuthRequest, res: Response): Promise<void> {
   try {
     const books = await bookService.getAllBooks();
+    // Trả về format { books: [...] } để frontend dễ xử lý pagination sau này
     res.json({
-      success: true,
-      data: books
+      books: books,
+      total: books.length,
+      page: 1,
+      limit: books.length
     });
   } catch (error) {
     console.error('Loi khi lay danh sach sach:', error);
@@ -46,10 +85,8 @@ export async function getBookById(req: AuthRequest, res: Response): Promise<void
       return;
     }
 
-    res.json({
-      success: true,
-      data: book
-    });
+    // Trả về object trực tiếp
+    res.json(book);
   } catch (error) {
     console.error('Loi khi lay thong tin sach:', error);
     res.status(500).json({
@@ -103,11 +140,8 @@ export async function createBook(req: AuthRequest, res: Response): Promise<void>
       author_ids: author_ids.map((id: any) => parseInt(id))
     });
 
-    res.status(201).json({
-      success: true,
-      message: 'Them sach thanh cong',
-      data: book
-    });
+    // Trả về object trực tiếp
+    res.status(201).json(book);
   } catch (error) {
     console.error('Loi khi them sach:', error);
     res.status(500).json({
@@ -170,11 +204,8 @@ export async function updateBook(req: AuthRequest, res: Response): Promise<void>
       author_ids: author_ids.map((id: any) => parseInt(id))
     });
 
-    res.json({
-      success: true,
-      message: 'Cap nhat sach thanh cong',
-      data: book
-    });
+    // Trả về object trực tiếp
+    res.json(book);
   } catch (error) {
     console.error('Loi khi cap nhat sach:', error);
     

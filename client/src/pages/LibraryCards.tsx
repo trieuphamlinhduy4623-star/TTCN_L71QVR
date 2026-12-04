@@ -4,9 +4,9 @@ interface LibraryCard {
   card_id: number;
   user_id: number;
   card_number: string;
-  issue_date: string;
+  issued_date: string;
   expiry_date: string;
-  status: 'active' | 'expired' | 'locked';
+  status: 'active' | 'expired' | 'suspended';
   user_email: string;
   user_full_name: string;
   user_phone: string | null;
@@ -50,8 +50,10 @@ function LibraryCards({ token, userRole }: LibraryCardsProps) {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
-      if (data.success) {
-        setCards(data.data);
+      
+      // Backend trả về array trực tiếp
+      if (Array.isArray(data)) {
+        setCards(data);
       } else {
         setMessage('Không thể tải danh sách thẻ');
       }

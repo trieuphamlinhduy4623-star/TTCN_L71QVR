@@ -8,10 +8,7 @@ import * as userService from '../services/user.service';
 export async function getAllUsers(req: AuthRequest, res: Response): Promise<void> {
   try {
     const users = await userService.getAllUsers();
-    res.json({
-      success: true,
-      data: users
-    });
+    res.json(users);
   } catch (error) {
     console.error('Loi khi lay danh sach users:', error);
     res.status(500).json({
@@ -27,10 +24,7 @@ export async function getAllUsers(req: AuthRequest, res: Response): Promise<void
 export async function getUsersWithoutCard(req: AuthRequest, res: Response): Promise<void> {
   try {
     const users = await userService.getUsersWithoutCard();
-    res.json({
-      success: true,
-      data: users
-    });
+    res.json(users);
   } catch (error) {
     console.error('Loi khi lay danh sach users chua co the:', error);
     res.status(500).json({
@@ -65,10 +59,7 @@ export async function getUserById(req: AuthRequest, res: Response): Promise<void
       return;
     }
 
-    res.json({
-      success: true,
-      data: user
-    });
+    res.json(user);
   } catch (error) {
     console.error('Loi khi lay user:', error);
     res.status(500).json({
@@ -110,11 +101,7 @@ export async function createUser(req: AuthRequest, res: Response): Promise<void>
       role
     });
 
-    res.status(201).json({
-      success: true,
-      message: 'Tao user thanh cong',
-      data: user
-    });
+    res.status(201).json(user);
   } catch (error) {
     console.error('Loi khi tao user:', error);
 
@@ -163,11 +150,7 @@ export async function updateUser(req: AuthRequest, res: Response): Promise<void>
       is_active
     });
 
-    res.json({
-      success: true,
-      message: 'Cap nhat user thanh cong',
-      data: user
-    });
+    res.json(user);
   } catch (error) {
     console.error('Loi khi cap nhat user:', error);
 

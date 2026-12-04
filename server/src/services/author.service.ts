@@ -2,8 +2,9 @@ import { pool } from '../config/database';
 
 interface Author {
   author_id: number;
-  author_name: string;
-  biography: string | null;
+  name: string;
+  bio: string | null;
+  birth_year: number | null;
   nationality: string | null;
   created_at: string;
   updated_at: string;
@@ -14,7 +15,7 @@ interface Author {
  */
 export async function getAllAuthors(): Promise<Author[]> {
   const result = await pool.query<Author>(
-    'SELECT author_id, author_name, biography, nationality, created_at, updated_at FROM authors ORDER BY author_name ASC'
+    'SELECT author_id, name, bio, birth_year, nationality, created_at, updated_at FROM authors ORDER BY name ASC'
   );
   return result.rows;
 }
@@ -24,7 +25,7 @@ export async function getAllAuthors(): Promise<Author[]> {
  */
 export async function getAuthorById(id: number): Promise<Author | null> {
   const result = await pool.query<Author>(
-    'SELECT author_id, author_name, biography, nationality, created_at, updated_at FROM authors WHERE author_id = $1',
+    'SELECT author_id, name, bio, birth_year, nationality, created_at, updated_at FROM authors WHERE author_id = $1',
     [id]
   );
   return result.rows[0] || null;
@@ -33,10 +34,15 @@ export async function getAuthorById(id: number): Promise<Author | null> {
 /**
  * Them tac gia moi
  */
-export async function createAuthor(authorName: string, biography?: string, nationality?: string): Promise<Author> {
+export async function createAuthor(
+  authorName: string, 
+  bio?: string, 
+  birthYear?: number,
+  nationality?: string
+): Promise<Author> {
   const result = await pool.query<Author>(
-    'INSERT INTO authors (author_name, biography, nationality) VALUES ($1, $2, $3) RETURNING author_id, author_name, biography, nationality, created_at, updated_at',
-    [authorName, biography || null, nationality || null]
+    'INSERT INTO authors (name, bio, birth_year, nationality) VALUES ($1, $2, $3, $4) RETURNING author_id, name, bio, birth_year, nationality, created_at, updated_at',
+    [authorName, bio || null, birthYear || null, nationality || null]
   );
 
   return result.rows[0];
@@ -45,10 +51,16 @@ export async function createAuthor(authorName: string, biography?: string, natio
 /**
  * Cap nhat tac gia
  */
-export async function updateAuthor(id: number, authorName: string, biography?: string, nationality?: string): Promise<Author> {
+export async function updateAuthor(
+  id: number, 
+  authorName: string, 
+  bio?: string, 
+  birthYear?: number,
+  nationality?: string
+): Promise<Author> {
   const result = await pool.query<Author>(
-    'UPDATE authors SET author_name = $1, biography = $2, nationality = $3, updated_at = CURRENT_TIMESTAMP WHERE author_id = $4 RETURNING author_id, author_name, biography, nationality, created_at, updated_at',
-    [authorName, biography || null, nationality || null, id]
+    'UPDATE authors SET name = $1, bio = $2, birth_year = $3, nationality = $4, updated_at = CURRENT_TIMESTAMP WHERE author_id = $5 RETURNING author_id, name, bio, birth_year, nationality, created_at, updated_at',
+    [authorName, bio || null, birthYear || null, nationality || null, id]
   );
 
   if (result.rows.length === 0) {

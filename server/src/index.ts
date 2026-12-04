@@ -12,6 +12,7 @@ import inventoryRoutes from './routes/inventory.routes';
 import libraryCardRoutes from './routes/libraryCard.routes';
 import userRoutes from './routes/user.routes';
 import settingRoutes from './routes/setting.routes';
+import reservationRoutes from './routes/reservation.routes';
 
 dotenv.config();
 
@@ -71,6 +72,7 @@ app.use('/api/inventory', inventoryRoutes);
 app.use('/api/library-cards', libraryCardRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/settings', settingRoutes);
+app.use('/api/reservations', reservationRoutes);
 
 // 404 handler
 app.use((req: Request, res: Response) => {

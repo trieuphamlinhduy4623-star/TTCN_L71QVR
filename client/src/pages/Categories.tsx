@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 
 interface Category {
   category_id: number;
-  category_name: string;
+  name: string;
   description: string | null;
   created_at: string;
   updated_at: string;
@@ -22,7 +22,7 @@ function Categories({ token, userRole }: CategoriesProps) {
   
   // Form data
   const [formData, setFormData] = useState({
-    category_name: '',
+    name: '',
     description: ''
   });
 
@@ -40,8 +40,10 @@ function Categories({ token, userRole }: CategoriesProps) {
         }
       });
       const data = await response.json();
-      if (data.success) {
-        setCategories(data.data);
+      
+      // Backend trả về array trực tiếp
+      if (Array.isArray(data)) {
+        setCategories(data);
       } else {
         setMessage('Không thể tải danh sách thể loại');
       }
@@ -80,11 +82,12 @@ function Categories({ token, userRole }: CategoriesProps) {
 
       const data = await response.json();
 
-      if (data.success) {
+      // Backend trả về object trực tiếp khi create/update
+      if (response.ok && data.category_id) {
         setMessage(editingId ? 'Cập nhật thành công!' : 'Thêm mới thành công!');
         setShowForm(false);
         setEditingId(null);
-        setFormData({ category_name: '', description: '' });
+        setFormData({ name: '', description: '' });
         fetchCategories();
       } else {
         setMessage(data.message || 'Có lỗi xảy ra');
@@ -113,7 +116,8 @@ function Categories({ token, userRole }: CategoriesProps) {
 
       const data = await response.json();
 
-      if (data.success) {
+      // Backend trả về success message khi delete
+      if (response.ok) {
         setMessage('Xóa thành công!');
         fetchCategories();
       } else {
@@ -130,7 +134,7 @@ function Categories({ token, userRole }: CategoriesProps) {
   const handleEdit = (category: Category) => {
     setEditingId(category.category_id);
     setFormData({
-      category_name: category.category_name,
+      name: category.name,
       description: category.description || ''
     });
     setShowForm(true);
@@ -140,7 +144,7 @@ function Categories({ token, userRole }: CategoriesProps) {
   const handleCancel = () => {
     setShowForm(false);
     setEditingId(null);
-    setFormData({ category_name: '', description: '' });
+    setFormData({ name: '', description: '' });
   };
 
   return (
@@ -166,12 +170,12 @@ function Categories({ token, userRole }: CategoriesProps) {
           <h3>{editingId ? 'Chỉnh Sửa Thể Loại' : 'Thêm Thể Loại Mới'}</h3>
           <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label htmlFor="category_name">Tên thể loại *</label>
+              <label htmlFor="name">Tên thể loại *</label>
               <input
                 type="text"
-                id="category_name"
-                value={formData.category_name}
-                onChange={(e) => setFormData({...formData, category_name: e.target.value})}
+                id="name"
+                value={formData.name}
+                onChange={(e) => setFormData({...formData, name: e.target.value})}
                 required
                 placeholder="Ví dụ: Văn học Việt Nam"
               />
@@ -222,7 +226,7 @@ function Categories({ token, userRole }: CategoriesProps) {
               {categories.map((category) => (
                 <tr key={category.category_id}>
                   <td>{category.category_id}</td>
-                  <td><strong>{category.category_name}</strong></td>
+                  <td><strong>{category.name}</strong></td>
                   <td>{category.description || <em style={{ color: '#999' }}>Không có mô tả</em>}</td>
                   <td className="actions">
                     {canModify && (

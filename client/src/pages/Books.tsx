@@ -12,19 +12,19 @@ interface Book {
   quantity: number;
   available_quantity: number;
   cover_image: string | null;
-  authors: Array<{ author_id: number; author_name: string }>;
+  authors: Array<{ author_id: number; name: string }>;
   created_at: string;
   updated_at: string;
 }
 
 interface Category {
   category_id: number;
-  category_name: string;
+  name: string;
 }
 
 interface Author {
   author_id: number;
-  author_name: string;
+  name: string;
 }
 
 interface BooksProps {
@@ -66,8 +66,10 @@ function Books({ token, userRole }: BooksProps) {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
-      if (data.success) {
-        setBooks(data.data);
+      
+      // Backend trả về { books: [...], total, page, limit }
+      if (data.books && Array.isArray(data.books)) {
+        setBooks(data.books);
       } else {
         setMessage('Không thể tải danh sách sách');
       }
@@ -85,8 +87,10 @@ function Books({ token, userRole }: BooksProps) {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
-      if (data.success) {
-        setCategories(data.data);
+      
+      // Backend trả về array trực tiếp
+      if (Array.isArray(data)) {
+        setCategories(data);
       }
     } catch (error) {
       console.error('Lỗi khi tải thể loại:', error);
@@ -100,8 +104,10 @@ function Books({ token, userRole }: BooksProps) {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
-      if (data.success) {
-        setAuthors(data.data);
+      
+      // Backend trả về array trực tiếp
+      if (Array.isArray(data)) {
+        setAuthors(data);
       }
     } catch (error) {
       console.error('Lỗi khi tải tác giả:', error);
@@ -143,7 +149,8 @@ function Books({ token, userRole }: BooksProps) {
 
       const data = await response.json();
 
-      if (data.success) {
+      // Backend trả về object trực tiếp khi create/update book
+      if (response.ok && data.book_id) {
         setMessage(editingId ? 'Cập nhật thành công!' : 'Thêm mới thành công!');
         setShowForm(false);
         setEditingId(null);
@@ -184,7 +191,8 @@ function Books({ token, userRole }: BooksProps) {
 
       const data = await response.json();
 
-      if (data.success) {
+      // Backend trả về success message khi delete
+      if (response.ok) {
         setMessage('Xóa thành công!');
         fetchBooks();
       } else {
@@ -325,7 +333,7 @@ function Books({ token, userRole }: BooksProps) {
                   <option value="">-- Chọn thể loại --</option>
                   {categories.map(cat => (
                     <option key={cat.category_id} value={cat.category_id}>
-                      {cat.category_name}
+                      {cat.name}
                     </option>
                   ))}
                 </select>
@@ -355,7 +363,7 @@ function Books({ token, userRole }: BooksProps) {
                       checked={formData.author_ids.includes(author.author_id)}
                       onChange={() => toggleAuthor(author.author_id)}
                     />
-                    {author.author_name}
+                    {author.name}
                   </label>
                 ))}
               </div>
@@ -424,7 +432,7 @@ function Books({ token, userRole }: BooksProps) {
                   <td><strong>{book.title}</strong></td>
                   <td>
                     {book.authors.length > 0 
-                      ? book.authors.map(a => a.author_name).join(', ')
+                      ? book.authors.map(a => a.name).join(', ')
                       : <em style={{ color: '#999' }}>N/A</em>
                     }
                   </td>

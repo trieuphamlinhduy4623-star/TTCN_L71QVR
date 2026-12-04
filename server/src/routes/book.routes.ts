@@ -8,6 +8,9 @@ const router = Router();
 // Tat ca cac route deu can xac thuc JWT
 router.use(authenticateToken);
 
+// GET /api/books/search - Tìm kiếm và lọc sách (tất cả user đã đăng nhập)
+router.get('/search', bookController.searchBooks);
+
 // GET /api/books - Lay danh sach tat ca sach (tat ca user da dang nhap)
 router.get('/', bookController.getAllBooks);
 

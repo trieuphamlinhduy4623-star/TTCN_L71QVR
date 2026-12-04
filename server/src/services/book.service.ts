@@ -17,28 +17,141 @@ interface Book {
 
 interface BookWithDetails extends Book {
   category_name: string | null;
-  authors: Array<{ author_id: number; author_name: string }>;
+  authors: Array<{ author_id: number; name: string }>;
 }
 
 /**
- * Lay tat ca sach
+ * Tìm kiếm và lọc sách (cho độc giả)
+ */
+export async function searchBooks(filters: {
+  q?: string;              // Từ khóa tìm kiếm (tên sách, tác giả)
+  category_id?: number;    // Lọc theo thể loại
+  year?: number;           // Lọc theo năm xuất bản
+  available_only?: boolean; // Chỉ hiển thị sách còn
+  page?: number;           // Trang hiện tại
+  limit?: number;          // Số sách mỗi trang
+}): Promise<{
+  books: BookWithDetails[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}> {
+  const page = filters.page || 1;
+  const limit = filters.limit || 20;
+  const offset = (page - 1) * limit;
+
+  // Build WHERE clause
+  const conditions: string[] = ['1=1'];
+  const params: any[] = [];
+  let paramIndex = 1;
+
+  // Tìm kiếm theo tên sách hoặc tác giả
+  if (filters.q) {
+    conditions.push(`(
+      b.title ILIKE $${paramIndex} 
+      OR EXISTS (
+        SELECT 1 FROM book_authors ba
+        JOIN authors a ON ba.author_id = a.author_id
+        WHERE ba.book_id = b.book_id 
+        AND a.name ILIKE $${paramIndex}
+      )
+    )`);
+    params.push(`%${filters.q}%`);
+    paramIndex++;
+  }
+
+  // Lọc theo thể loại
+  if (filters.category_id) {
+    conditions.push(`b.category_id = $${paramIndex}`);
+    params.push(filters.category_id);
+    paramIndex++;
+  }
+
+  // Lọc theo năm xuất bản
+  if (filters.year) {
+    conditions.push(`b.publish_year = $${paramIndex}`);
+    params.push(filters.year);
+    paramIndex++;
+  }
+
+  // Chỉ sách còn
+  if (filters.available_only) {
+    conditions.push('b.available_quantity > 0');
+  }
+
+  const whereClause = conditions.join(' AND ');
+
+  // Đếm tổng số sách
+  const countResult = await pool.query(
+    `SELECT COUNT(DISTINCT b.book_id) as total
+     FROM books b
+     WHERE ${whereClause}`,
+    params
+  );
+  const total = parseInt(countResult.rows[0].total);
+
+  // Lấy sách với phân trang
+  const booksResult = await pool.query<Book>(
+    `SELECT DISTINCT
+      b.book_id, b.title, b.isbn, b.publisher, b.publish_year, 
+      b.category_id, b.description, b.quantity, b.available_quantity,
+      b.cover_image, b.created_at, b.updated_at,
+      c.name as category_name
+     FROM books b
+     LEFT JOIN categories c ON b.category_id = c.category_id
+     WHERE ${whereClause}
+     ORDER BY b.title
+     LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`,
+    [...params, limit, offset]
+  );
+
+  // Lấy tác giả cho từng sách
+  const books: BookWithDetails[] = [];
+  for (const book of booksResult.rows) {
+    const authorsResult = await pool.query(
+      `SELECT a.author_id, a.name
+       FROM book_authors ba
+       JOIN authors a ON ba.author_id = a.author_id
+       WHERE ba.book_id = $1`,
+      [book.book_id]
+    );
+
+    books.push({
+      ...book,
+      authors: authorsResult.rows
+    });
+  }
+
+  return {
+    books,
+    total,
+    page,
+    limit,
+    total_pages: Math.ceil(total / limit)
+  };
+}
+
+/**
+ * Lay tat ca sach (cho admin/librarian)
  */
 export async function getAllBooks(): Promise<BookWithDetails[]> {
   const booksResult = await pool.query<Book>(
-    `SELECT b.book_id, b.title, b.isbn, b.publisher, b.publish_year, 
-            b.category_id, b.description, b.quantity, b.available_quantity, 
-            b.cover_image, b.created_at, b.updated_at,
-            c.category_name
+    `SELECT 
+      b.book_id, b.title, b.isbn, b.publisher, b.publish_year, 
+      b.category_id, b.description, b.quantity, b.available_quantity,
+      b.cover_image, b.created_at, b.updated_at,
+      c.name as category_name
      FROM books b
      LEFT JOIN categories c ON b.category_id = c.category_id
-     ORDER BY b.created_at DESC`
+     ORDER BY b.book_id DESC`
   );
 
   // Lay tac gia cho moi cuon sach
   const books: BookWithDetails[] = [];
   for (const book of booksResult.rows) {
     const authorsResult = await pool.query(
-      `SELECT a.author_id, a.author_name
+      `SELECT a.author_id, a.name
        FROM book_authors ba
        JOIN authors a ON ba.author_id = a.author_id
        WHERE ba.book_id = $1`,
@@ -62,7 +175,7 @@ export async function getBookById(id: number): Promise<BookWithDetails | null> {
     `SELECT b.book_id, b.title, b.isbn, b.publisher, b.publish_year, 
             b.category_id, b.description, b.quantity, b.available_quantity, 
             b.cover_image, b.created_at, b.updated_at,
-            c.category_name
+            c.name as category_name
      FROM books b
      LEFT JOIN categories c ON b.category_id = c.category_id
      WHERE b.book_id = $1`,
@@ -77,7 +190,7 @@ export async function getBookById(id: number): Promise<BookWithDetails | null> {
 
   // Lay tac gia
   const authorsResult = await pool.query(
-    `SELECT a.author_id, a.author_name
+    `SELECT a.author_id, a.name
      FROM book_authors ba
      JOIN authors a ON ba.author_id = a.author_id
      WHERE ba.book_id = $1`,
@@ -239,15 +352,14 @@ export async function deleteBook(id: number): Promise<void> {
     // Kiem tra xem sach co dang duoc muon khong
     const loanCheck = await client.query(
       `SELECT COUNT(*) as count 
-       FROM loan_items li
-       JOIN loans l ON li.loan_id = l.loan_id
-       WHERE li.book_id = $1 AND l.status IN ('borrowed', 'reserved')`,
+       FROM book_loans
+       WHERE book_id = $1 AND status IN ('borrowed', 'overdue')`,
       [id]
     );
 
     const count = parseInt(loanCheck.rows[0].count);
     if (count > 0) {
-      throw new Error('Khong the xoa sach dang duoc muon hoac dat truoc');
+      throw new Error('Khong the xoa sach dang duoc muon');
     }
 
     // Xoa lien ket tac gia

@@ -14,7 +14,7 @@ export async function registerUser(
 ): Promise<UserWithoutPassword> {
   // Kiem tra email da ton tai chua
   const checkResult = await pool.query(
-    'SELECT id FROM users WHERE email = $1',
+    'SELECT user_id FROM users WHERE email = $1',
     [email]
   );
 
@@ -27,22 +27,24 @@ export async function registerUser(
 
   // Insert user moi vao database
   const result = await pool.query<User>(
-    `INSERT INTO users (email, password_hash, full_name, phone, role)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING id, email, full_name, phone, role, created_at, is_active`,
-    [email, passwordHash, fullName, phone || null, 'reader']
+    `INSERT INTO users (email, password_hash, full_name, phone, role, status)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING user_id, email, full_name, phone, address, role, status, created_at, updated_at`,
+    [email, passwordHash, fullName, phone || null, 'reader', 'active']
   );
 
   const user = result.rows[0];
   
   return {
-    id: user.id,
+    user_id: user.user_id,
     email: user.email,
     full_name: user.full_name,
     phone: user.phone,
+    address: user.address,
     role: user.role,
+    status: user.status,
     created_at: user.created_at,
-    is_active: user.is_active,
+    updated_at: user.updated_at,
   };
 }
 
@@ -66,7 +68,7 @@ export async function loginUser(
   const user = result.rows[0];
 
   // Kiem tra tai khoan co bi vo hieu hoa khong
-  if (!user.is_active) {
+  if (user.status !== 'active') {
     throw new Error('Tai khoan da bi vo hieu hoa');
   }
 
@@ -79,7 +81,7 @@ export async function loginUser(
 
   // Tao JWT payload
   const payload: JwtPayload = {
-    userId: user.id,
+    userId: user.user_id,
     email: user.email,
     role: user.role,
   };
@@ -89,13 +91,15 @@ export async function loginUser(
 
   return {
     user: {
-      id: user.id,
+      user_id: user.user_id,
       email: user.email,
       full_name: user.full_name,
       phone: user.phone,
+      address: user.address,
       role: user.role,
+      status: user.status,
       created_at: user.created_at,
-      is_active: user.is_active,
+      updated_at: user.updated_at,
     },
     token,
   };
@@ -106,7 +110,7 @@ export async function loginUser(
  */
 export async function getUserById(userId: number): Promise<UserWithoutPassword | null> {
   const result = await pool.query<User>(
-    'SELECT id, email, full_name, phone, role, created_at, is_active FROM users WHERE id = $1',
+    'SELECT user_id, email, full_name, phone, address, role, status, created_at, updated_at FROM users WHERE user_id = $1',
     [userId]
   );
 

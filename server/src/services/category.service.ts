@@ -2,7 +2,7 @@ import { pool } from '../config/database';
 
 interface Category {
   category_id: number;
-  category_name: string;
+  name: string;
   description: string | null;
   created_at: string;
   updated_at: string;
@@ -13,7 +13,7 @@ interface Category {
  */
 export async function getAllCategories(): Promise<Category[]> {
   const result = await pool.query<Category>(
-    'SELECT category_id, category_name, description, created_at, updated_at FROM categories ORDER BY category_name ASC'
+    'SELECT category_id, name, description, created_at, updated_at FROM categories ORDER BY name ASC'
   );
   return result.rows;
 }
@@ -23,7 +23,7 @@ export async function getAllCategories(): Promise<Category[]> {
  */
 export async function getCategoryById(id: number): Promise<Category | null> {
   const result = await pool.query<Category>(
-    'SELECT category_id, category_name, description, created_at, updated_at FROM categories WHERE category_id = $1',
+    'SELECT category_id, name, description, created_at, updated_at FROM categories WHERE category_id = $1',
     [id]
   );
   return result.rows[0] || null;
@@ -35,7 +35,7 @@ export async function getCategoryById(id: number): Promise<Category | null> {
 export async function createCategory(categoryName: string, description?: string): Promise<Category> {
   // Kiem tra ten da ton tai chua
   const checkResult = await pool.query(
-    'SELECT category_id FROM categories WHERE category_name = $1',
+    'SELECT category_id FROM categories WHERE name = $1',
     [categoryName]
   );
 
@@ -44,7 +44,7 @@ export async function createCategory(categoryName: string, description?: string)
   }
 
   const result = await pool.query<Category>(
-    'INSERT INTO categories (category_name, description) VALUES ($1, $2) RETURNING category_id, category_name, description, created_at, updated_at',
+    'INSERT INTO categories (name, description) VALUES ($1, $2) RETURNING category_id, name, description, created_at, updated_at',
     [categoryName, description || null]
   );
 
@@ -57,7 +57,7 @@ export async function createCategory(categoryName: string, description?: string)
 export async function updateCategory(id: number, categoryName: string, description?: string): Promise<Category> {
   // Kiem tra ten da ton tai chua (tru chinh no)
   const checkResult = await pool.query(
-    'SELECT category_id FROM categories WHERE category_name = $1 AND category_id != $2',
+    'SELECT category_id FROM categories WHERE name = $1 AND category_id != $2',
     [categoryName, id]
   );
 
@@ -66,7 +66,7 @@ export async function updateCategory(id: number, categoryName: string, descripti
   }
 
   const result = await pool.query<Category>(
-    'UPDATE categories SET category_name = $1, description = $2, updated_at = CURRENT_TIMESTAMP WHERE category_id = $3 RETURNING category_id, category_name, description, created_at, updated_at',
+    'UPDATE categories SET name = $1, description = $2, updated_at = CURRENT_TIMESTAMP WHERE category_id = $3 RETURNING category_id, name, description, created_at, updated_at',
     [categoryName, description || null, id]
   );
 

@@ -59,7 +59,7 @@ export async function getInventoryList(): Promise<BookInventory[]> {
     SELECT 
       b.book_id,
       b.title,
-      c.category_name,
+      c.name as category_name,
       b.quantity,
       b.available_quantity,
       (b.quantity - b.available_quantity) as borrowed_quantity,

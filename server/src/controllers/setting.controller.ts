@@ -8,10 +8,7 @@ import * as settingService from '../services/setting.service';
 export async function getAllSettings(req: AuthRequest, res: Response): Promise<void> {
   try {
     const settings = await settingService.getAllSettings();
-    res.json({
-      success: true,
-      data: settings
-    });
+    res.json(settings);
   } catch (error) {
     console.error('Loi khi lay settings:', error);
     res.status(500).json({
@@ -38,10 +35,7 @@ export async function getSettingByKey(req: AuthRequest, res: Response): Promise<
       return;
     }
 
-    res.json({
-      success: true,
-      data: setting
-    });
+    res.json(setting);
   } catch (error) {
     console.error('Loi khi lay setting:', error);
     res.status(500).json({
@@ -69,11 +63,7 @@ export async function updateSetting(req: AuthRequest, res: Response): Promise<vo
 
     const setting = await settingService.updateSetting(key, value);
 
-    res.json({
-      success: true,
-      message: 'Cap nhat setting thanh cong',
-      data: setting
-    });
+    res.json(setting);
   } catch (error) {
     console.error('Loi khi cap nhat setting:', error);
 
@@ -108,11 +98,7 @@ export async function updateMultipleSettings(req: AuthRequest, res: Response): P
 
     const updatedSettings = await settingService.updateMultipleSettings(settings);
 
-    res.json({
-      success: true,
-      message: `Cap nhat ${updatedSettings.length} settings thanh cong`,
-      data: updatedSettings
-    });
+    res.json(updatedSettings);
   } catch (error) {
     console.error('Loi khi cap nhat settings:', error);
     res.status(500).json({

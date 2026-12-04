@@ -27,11 +27,14 @@ function Settings({ token, userRole }: SettingsProps) {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
-      if (data.success) {
-        setSettings(data.data);
+      
+      // Backend trả về array
+      if (Array.isArray(data)) {
+        setSettings(data);
+        
         // Initialize edited settings
         const initial: { [key: string]: string } = {};
-        data.data.forEach((s: Setting) => {
+        data.forEach((s: Setting) => {
           initial[s.key] = s.value;
         });
         setEditedSettings(initial);
@@ -80,12 +83,12 @@ function Settings({ token, userRole }: SettingsProps) {
         body: JSON.stringify({ settings: changedSettings })
       });
 
-      const data = await response.json();
-
-      if (data.success) {
+      // Backend trả về array updated settings hoặc lỗi
+      if (response.ok) {
         setMessage(`Cập nhật ${changedSettings.length} cài đặt thành công!`);
         fetchSettings();
       } else {
+        const data = await response.json();
         setMessage(data.message || 'Có lỗi xảy ra');
       }
     } catch (error) {

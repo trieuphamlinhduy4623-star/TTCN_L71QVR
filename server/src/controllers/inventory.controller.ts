@@ -8,10 +8,8 @@ import * as inventoryService from '../services/inventory.service';
 export async function getInventoryStats(req: AuthRequest, res: Response): Promise<void> {
   try {
     const stats = await inventoryService.getInventoryStats();
-    res.json({
-      success: true,
-      data: stats
-    });
+    // Trả về object trực tiếp
+    res.json(stats);
   } catch (error) {
     console.error('Loi khi lay thong ke ton kho:', error);
     res.status(500).json({
@@ -27,9 +25,9 @@ export async function getInventoryStats(req: AuthRequest, res: Response): Promis
 export async function getInventoryList(req: AuthRequest, res: Response): Promise<void> {
   try {
     const inventory = await inventoryService.getInventoryList();
+    // Trả về { books: [...] }
     res.json({
-      success: true,
-      data: inventory
+      books: inventory
     });
   } catch (error) {
     console.error('Loi khi lay danh sach ton kho:', error);

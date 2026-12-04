@@ -8,10 +8,8 @@ import * as libraryCardService from '../services/libraryCard.service';
 export async function getAllLibraryCards(req: AuthRequest, res: Response): Promise<void> {
   try {
     const cards = await libraryCardService.getAllLibraryCards();
-    res.json({
-      success: true,
-      data: cards
-    });
+    // Trả về array trực tiếp
+    res.json(cards);
   } catch (error) {
     console.error('Loi khi lay danh sach the doc gia:', error);
     res.status(500).json({
@@ -46,10 +44,8 @@ export async function getLibraryCardById(req: AuthRequest, res: Response): Promi
       return;
     }
 
-    res.json({
-      success: true,
-      data: card
-    });
+    // Trả về object trực tiếp
+    res.json(card);
   } catch (error) {
     console.error('Loi khi lay thong tin the doc gia:', error);
     res.status(500).json({
@@ -78,11 +74,8 @@ export async function createLibraryCard(req: AuthRequest, res: Response): Promis
 
     const card = await libraryCardService.createLibraryCard(parseInt(user_id), months);
 
-    res.status(201).json({
-      success: true,
-      message: 'Tao the doc gia thanh cong',
-      data: card
-    });
+    // Trả về object trực tiếp
+    res.status(201).json(card);
   } catch (error) {
     console.error('Loi khi tao the doc gia:', error);
     
@@ -123,7 +116,7 @@ export async function updateLibraryCard(req: AuthRequest, res: Response): Promis
     }
 
     if (status) {
-      if (!['active', 'expired', 'locked'].includes(status)) {
+      if (!['active', 'expired', 'suspended'].includes(status)) {
         res.status(400).json({
           success: false,
           message: 'Trang thai khong hop le'
@@ -135,11 +128,8 @@ export async function updateLibraryCard(req: AuthRequest, res: Response): Promis
 
     const card = await libraryCardService.updateLibraryCard(cardId, updateData);
 
-    res.json({
-      success: true,
-      message: 'Cap nhat the doc gia thanh cong',
-      data: card
-    });
+    // Trả về object trực tiếp
+    res.json(card);
   } catch (error) {
     console.error('Loi khi cap nhat the doc gia:', error);
     

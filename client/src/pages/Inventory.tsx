@@ -41,8 +41,10 @@ function Inventory({ token, userRole }: InventoryProps) {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
-      if (data.success) {
-        setStats(data.data);
+      
+      // Backend trả về object trực tiếp
+      if (typeof data === 'object' && data.total_books !== undefined) {
+        setStats(data);
       }
     } catch (error) {
       console.error('Lỗi khi tải thống kê:', error);
@@ -57,8 +59,10 @@ function Inventory({ token, userRole }: InventoryProps) {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
-      if (data.success) {
-        setInventory(data.data);
+      
+      // Backend trả về { books: [...] }
+      if (data.books && Array.isArray(data.books)) {
+        setInventory(data.books);
       } else {
         setMessage('Không thể tải danh sách tồn kho');
       }

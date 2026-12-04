@@ -4,9 +4,10 @@ interface LibraryCard {
   card_id: number;
   user_id: number;
   card_number: string;
-  issue_date: string;
+  issued_date: string;
   expiry_date: string;
-  status: 'active' | 'expired' | 'locked';
+  status: 'active' | 'expired' | 'suspended';
+  max_books: number;
   created_at: string;
   updated_at: string;
 }
@@ -24,11 +25,11 @@ export async function getAllLibraryCards(): Promise<LibraryCardWithUser[]> {
   const result = await pool.query<LibraryCardWithUser>(`
     SELECT 
       lc.card_id, lc.user_id, lc.card_number, 
-      lc.issued_date as issue_date, 
-      lc.expiry_date, lc.status, lc.created_at, lc.updated_at,
+      lc.issued_date, 
+      lc.expiry_date, lc.status, lc.max_books, lc.created_at, lc.updated_at,
       u.email as user_email, u.full_name as user_full_name, u.phone as user_phone
     FROM library_cards lc
-    JOIN users u ON lc.user_id = u.id
+    JOIN users u ON lc.user_id = u.user_id
     ORDER BY lc.created_at DESC
   `);
 
@@ -42,11 +43,11 @@ export async function getLibraryCardById(id: number): Promise<LibraryCardWithUse
   const result = await pool.query<LibraryCardWithUser>(
     `SELECT 
       lc.card_id, lc.user_id, lc.card_number, 
-      lc.issued_date as issue_date, 
-      lc.expiry_date, lc.status, lc.created_at, lc.updated_at,
+      lc.issued_date, 
+      lc.expiry_date, lc.status, lc.max_books, lc.created_at, lc.updated_at,
       u.email as user_email, u.full_name as user_full_name, u.phone as user_phone
     FROM library_cards lc
-    JOIN users u ON lc.user_id = u.id
+    JOIN users u ON lc.user_id = u.user_id
     WHERE lc.card_id = $1`,
     [id]
   );
@@ -60,11 +61,11 @@ export async function getLibraryCardById(id: number): Promise<LibraryCardWithUse
 export async function getLibraryCardByUserId(userId: number): Promise<LibraryCardWithUser | null> {
   const result = await pool.query<LibraryCardWithUser>(
     `SELECT 
-      lc.card_id, lc.user_id, lc.card_number, lc.issue_date, 
-      lc.expiry_date, lc.status, lc.created_at, lc.updated_at,
+      lc.card_id, lc.user_id, lc.card_number, lc.issued_date, 
+      lc.expiry_date, lc.status, lc.max_books, lc.created_at, lc.updated_at,
       u.email as user_email, u.full_name as user_full_name, u.phone as user_phone
     FROM library_cards lc
-    JOIN users u ON lc.user_id = u.id
+    JOIN users u ON lc.user_id = u.user_id
     WHERE lc.user_id = $1`,
     [userId]
   );
@@ -97,31 +98,17 @@ export async function createLibraryCard(
   const expiryDate = new Date();
   expiryDate.setMonth(expiryDate.getMonth() + expiryMonths);
 
-  // Thử với card_no trước, nếu lỗi thì dùng card_number
-  try {
-    const result = await pool.query<LibraryCard>(
-      `INSERT INTO library_cards (user_id, card_no, issue_date, expiry_date, status)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING *`,
-      [userId, cardNumber, issueDate, expiryDate, 'active']
-    );
+  // Schema V2 sử dụng: card_number, issued_date, max_books
+  const result = await pool.query<LibraryCard>(
+    `INSERT INTO library_cards (user_id, card_number, issued_date, expiry_date, status, max_books)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING *`,
+    [userId, cardNumber, issueDate, expiryDate, 'active', 5]
+  );
 
-    const card = result.rows[0];
-    const fullCard = await getLibraryCardById(card.card_id);
-    return fullCard!;
-  } catch (error) {
-    // Nếu lỗi card_no, thử card_number và issued_date
-    const result = await pool.query<LibraryCard>(
-      `INSERT INTO library_cards (user_id, card_number, issued_date, expiry_date, status)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING *`,
-      [userId, cardNumber, issueDate, expiryDate, 'active']
-    );
-
-    const card = result.rows[0];
-    const fullCard = await getLibraryCardById(card.card_id);
-    return fullCard!;
-  }
+  const card = result.rows[0];
+  const fullCard = await getLibraryCardById(card.card_id);
+  return fullCard!;
 }
 
 /**
@@ -131,7 +118,7 @@ export async function updateLibraryCard(
   id: number,
   data: {
     expiry_date?: Date;
-    status?: 'active' | 'expired' | 'locked';
+    status?: 'active' | 'expired' | 'suspended';
   }
 ): Promise<LibraryCardWithUser> {
   const updates: string[] = [];
@@ -202,8 +189,8 @@ export async function deleteLibraryCard(id: number): Promise<void> {
   // Kiem tra xem co phieu muon dang hoat dong khong
   const loanCheck = await pool.query(
     `SELECT COUNT(*) as count 
-     FROM loans 
-     WHERE card_id = $1 AND status IN ('borrowed', 'reserved')`,
+     FROM book_loans 
+     WHERE card_id = $1 AND status IN ('borrowed', 'overdue')`,
     [id]
   );
 

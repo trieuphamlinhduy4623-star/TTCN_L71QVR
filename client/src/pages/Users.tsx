@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
 
 interface User {
-  id: number;
+  user_id: number;
   email: string;
   full_name: string;
   phone: string | null;
+  address: string | null;
   role: 'reader' | 'librarian' | 'admin';
-  is_active: boolean;
+  status: 'active' | 'suspended' | 'inactive';
   created_at: string;
+  updated_at: string;
 }
 
 interface UsersProps {
@@ -30,8 +32,9 @@ function Users({ token, userRole }: UsersProps) {
     password: '',
     full_name: '',
     phone: '',
+    address: '',
     role: 'reader' as 'reader' | 'librarian' | 'admin',
-    is_active: true
+    status: 'active' as 'active' | 'suspended' | 'inactive'
   });
   const [newPassword, setNewPassword] = useState('');
 
@@ -45,8 +48,10 @@ function Users({ token, userRole }: UsersProps) {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
-      if (data.success) {
-        setUsers(data.data);
+      
+      // Backend trả về array trực tiếp
+      if (Array.isArray(data)) {
+        setUsers(data);
       } else {
         setMessage('Không thể tải danh sách users');
       }
@@ -85,7 +90,8 @@ function Users({ token, userRole }: UsersProps) {
 
       const data = await response.json();
 
-      if (data.success) {
+      // Backend trả về object trực tiếp
+      if (response.ok && data.user_id) {
         setMessage('Tạo user thành công!');
         setShowCreateModal(false);
         resetForm();
@@ -108,7 +114,7 @@ function Users({ token, userRole }: UsersProps) {
     setMessage('');
 
     try {
-      const response = await fetch(`http://localhost:5000/api/users/${selectedUser.id}`, {
+      const response = await fetch(`http://localhost:5000/api/users/${selectedUser.user_id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -117,14 +123,16 @@ function Users({ token, userRole }: UsersProps) {
         body: JSON.stringify({
           full_name: formData.full_name,
           phone: formData.phone,
+          address: formData.address,
           role: formData.role,
-          is_active: formData.is_active
+          status: formData.status
         })
       });
 
       const data = await response.json();
 
-      if (data.success) {
+      // Backend trả về object trực tiếp
+      if (response.ok && data.user_id) {
         setMessage('Cập nhật user thành công!');
         setShowEditModal(false);
         setSelectedUser(null);
@@ -153,7 +161,7 @@ function Users({ token, userRole }: UsersProps) {
     setMessage('');
 
     try {
-      const response = await fetch(`http://localhost:5000/api/users/${selectedUser.id}/reset-password`, {
+      const response = await fetch(`http://localhost:5000/api/users/${selectedUser.user_id}/reset-password`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -164,7 +172,8 @@ function Users({ token, userRole }: UsersProps) {
 
       const data = await response.json();
 
-      if (data.success) {
+      // Backend trả về success message
+      if (response.ok) {
         setMessage('Reset password thành công!');
         setShowResetPasswordModal(false);
         setSelectedUser(null);
@@ -194,7 +203,8 @@ function Users({ token, userRole }: UsersProps) {
 
       const data = await response.json();
 
-      if (data.success) {
+      // Backend trả về success message
+      if (response.ok) {
         setMessage('Vô hiệu hóa user thành công!');
         fetchUsers();
       } else {
@@ -215,8 +225,9 @@ function Users({ token, userRole }: UsersProps) {
       password: '',
       full_name: user.full_name,
       phone: user.phone || '',
+      address: user.address || '',
       role: user.role,
-      is_active: user.is_active
+      status: user.status
     });
     setShowEditModal(true);
     setMessage('');
@@ -237,8 +248,9 @@ function Users({ token, userRole }: UsersProps) {
       password: '',
       full_name: '',
       phone: '',
+      address: '',
       role: 'reader',
-      is_active: true
+      status: 'active'
     });
   };
 
@@ -264,6 +276,24 @@ function Users({ token, userRole }: UsersProps) {
       case 'librarian': return 'Thủ thư';
       case 'reader': return 'Độc giả';
       default: return role;
+    }
+  };
+
+  const getStatusText = (status: string) => {
+    switch (status) {
+      case 'active': return 'Hoạt động';
+      case 'suspended': return 'Tạm khóa';
+      case 'inactive': return 'Vô hiệu';
+      default: return status;
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'active': return { bg: '#10b98120', color: '#10b981' };
+      case 'suspended': return { bg: '#f59e0b20', color: '#f59e0b' };
+      case 'inactive': return { bg: '#ef444420', color: '#ef4444' };
+      default: return { bg: '#6b728020', color: '#6b7280' };
     }
   };
 
@@ -319,10 +349,10 @@ function Users({ token, userRole }: UsersProps) {
             </thead>
             <tbody>
               {users.map((user) => (
-                <tr key={user.id} style={{
-                  background: !user.is_active ? '#fee2e2' : 'transparent'
+                <tr key={user.user_id} style={{
+                  background: user.status !== 'active' ? '#fee2e2' : 'transparent'
                 }}>
-                  <td>{user.id}</td>
+                  <td>{user.user_id}</td>
                   <td><strong>{user.email}</strong></td>
                   <td>{user.full_name}</td>
                   <td>{user.phone || <em style={{ color: '#999' }}>N/A</em>}</td>
@@ -344,10 +374,10 @@ function Users({ token, userRole }: UsersProps) {
                       borderRadius: '12px',
                       fontSize: '13px',
                       fontWeight: '600',
-                      background: user.is_active ? '#10b98120' : '#ef444420',
-                      color: user.is_active ? '#10b981' : '#ef4444'
+                      background: getStatusColor(user.status).bg,
+                      color: getStatusColor(user.status).color
                     }}>
-                      {user.is_active ? 'Hoạt động' : 'Vô hiệu'}
+                      {getStatusText(user.status)}
                     </span>
                   </td>
                   <td>{formatDate(user.created_at)}</td>
@@ -366,10 +396,10 @@ function Users({ token, userRole }: UsersProps) {
                     >
                       Reset PW
                     </button>
-                    {user.is_active && (
+                    {user.status === 'active' && (
                       <button 
                         className="btn-action btn-delete" 
-                        onClick={() => handleDeactivateUser(user.id)}
+                        onClick={() => handleDeactivateUser(user.user_id)}
                       >
                         Vô hiệu
                       </button>
@@ -425,6 +455,16 @@ function Users({ token, userRole }: UsersProps) {
                 value={formData.phone}
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                 placeholder="0123456789"
+              />
+            </div>
+
+            <div className="form-group">
+              <label>Địa chỉ:</label>
+              <input
+                type="text"
+                value={formData.address}
+                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                placeholder="Địa chỉ"
               />
             </div>
 
@@ -488,6 +528,15 @@ function Users({ token, userRole }: UsersProps) {
             </div>
 
             <div className="form-group">
+              <label>Địa chỉ:</label>
+              <input
+                type="text"
+                value={formData.address}
+                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+              />
+            </div>
+
+            <div className="form-group">
               <label>Vai trò:</label>
               <select
                 value={formData.role}
@@ -500,15 +549,15 @@ function Users({ token, userRole }: UsersProps) {
             </div>
 
             <div className="form-group">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={formData.is_active}
-                  onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
-                  style={{ marginRight: '8px' }}
-                />
-                Tài khoản hoạt động
-              </label>
+              <label>Trạng thái:</label>
+              <select
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+              >
+                <option value="active">Hoạt động</option>
+                <option value="suspended">Tạm khóa</option>
+                <option value="inactive">Vô hiệu</option>
+              </select>
             </div>
 
             <div className="modal-actions">

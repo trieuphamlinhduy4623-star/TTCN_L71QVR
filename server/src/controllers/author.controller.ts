@@ -5,10 +5,7 @@ import * as authorService from '../services/author.service';
 export const getAllAuthors = async (req: Request, res: Response): Promise<void> => {
   try {
     const authors = await authorService.getAllAuthors();
-    res.json({
-      success: true,
-      data: authors
-    });
+    res.json(authors); // Trả về array trực tiếp
   } catch (error) {
     console.error('Lỗi khi lấy danh sách tác giả:', error);
     res.status(500).json({
@@ -41,10 +38,7 @@ export const getAuthorById = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    res.json({
-      success: true,
-      data: author
-    });
+    res.json(author); // Trả về object trực tiếp
   } catch (error) {
     console.error('Lỗi khi lấy thông tin tác giả:', error);
     res.status(500).json({
@@ -57,10 +51,10 @@ export const getAuthorById = async (req: Request, res: Response): Promise<void> 
 // Tạo tác giả mới
 export const createAuthor = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { author_name, biography, nationality } = req.body;
+    const { name, bio, birth_year, nationality } = req.body;
 
     // Validate dữ liệu đầu vào
-    if (!author_name || author_name.trim() === '') {
+    if (!name || name.trim() === '') {
       res.status(400).json({
         success: false,
         message: 'Tên tác giả không được để trống'
@@ -69,16 +63,13 @@ export const createAuthor = async (req: Request, res: Response): Promise<void> =
     }
 
     const newAuthor = await authorService.createAuthor(
-      author_name.trim(),
-      biography?.trim(),
+      name.trim(),
+      bio?.trim(),
+      birth_year ? parseInt(birth_year) : undefined,
       nationality?.trim()
     );
 
-    res.status(201).json({
-      success: true,
-      message: 'Tạo tác giả thành công',
-      data: newAuthor
-    });
+    res.status(201).json(newAuthor);
   } catch (error) {
     console.error('Lỗi khi tạo tác giả:', error);
     res.status(500).json({
@@ -92,7 +83,7 @@ export const createAuthor = async (req: Request, res: Response): Promise<void> =
 export const updateAuthor = async (req: Request, res: Response): Promise<void> => {
   try {
     const authorId = parseInt(req.params.id);
-    const { author_name, biography, nationality } = req.body;
+    const { name, bio, birth_year, nationality } = req.body;
 
     if (isNaN(authorId)) {
       res.status(400).json({
@@ -103,7 +94,7 @@ export const updateAuthor = async (req: Request, res: Response): Promise<void> =
     }
 
     // Validate dữ liệu đầu vào
-    if (!author_name || author_name.trim() === '') {
+    if (!name || name.trim() === '') {
       res.status(400).json({
         success: false,
         message: 'Tên tác giả không được để trống'
@@ -113,25 +104,21 @@ export const updateAuthor = async (req: Request, res: Response): Promise<void> =
 
     const updatedAuthor = await authorService.updateAuthor(
       authorId,
-      author_name.trim(),
-      biography?.trim(),
+      name.trim(),
+      bio?.trim(),
+      birth_year ? parseInt(birth_year) : undefined,
       nationality?.trim()
     );
 
-    if (!updatedAuthor) {
+    res.json(updatedAuthor);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Khong tim thay tac gia') {
       res.status(404).json({
         success: false,
         message: 'Không tìm thấy tác giả'
       });
       return;
     }
-
-    res.json({
-      success: true,
-      message: 'Cập nhật tác giả thành công',
-      data: updatedAuthor
-    });
-  } catch (error) {
     console.error('Lỗi khi cập nhật tác giả:', error);
     res.status(500).json({
       success: false,
@@ -153,21 +140,29 @@ export const deleteAuthor = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    const deleted = await authorService.deleteAuthor(authorId);
-
-    if (!deleted) {
-      res.status(404).json({
-        success: false,
-        message: 'Không tìm thấy tác giả'
-      });
-      return;
-    }
+    await authorService.deleteAuthor(authorId);
 
     res.json({
       success: true,
       message: 'Xóa tác giả thành công'
     });
   } catch (error) {
+    if (error instanceof Error) {
+      if (error.message.includes('Khong the xoa tac gia')) {
+        res.status(400).json({
+          success: false,
+          message: error.message
+        });
+        return;
+      }
+      if (error.message === 'Khong tim thay tac gia') {
+        res.status(404).json({
+          success: false,
+          message: 'Không tìm thấy tác giả'
+        });
+        return;
+      }
+    }
     console.error('Lỗi khi xóa tác giả:', error);
     res.status(500).json({
       success: false,

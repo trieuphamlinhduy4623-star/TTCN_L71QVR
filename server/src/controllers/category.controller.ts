@@ -8,11 +8,7 @@ import * as categoryService from '../services/category.service';
 export async function getAllCategories(req: AuthRequest, res: Response): Promise<void> {
   try {
     const categories = await categoryService.getAllCategories();
-    res.status(200).json({
-      success: true,
-      message: 'Lay danh sach the loai thanh cong',
-      data: categories,
-    } as ApiResponse);
+    res.status(200).json(categories); // Trả về array trực tiếp
   } catch (error) {
     console.error('Get categories error:', error);
     res.status(500).json({
@@ -38,11 +34,7 @@ export async function getCategoryById(req: AuthRequest, res: Response): Promise<
       return;
     }
 
-    res.status(200).json({
-      success: true,
-      message: 'Lay thong tin the loai thanh cong',
-      data: category,
-    } as ApiResponse);
+    res.status(200).json(category); // Trả về object trực tiếp
   } catch (error) {
     console.error('Get category error:', error);
     res.status(500).json({
@@ -57,9 +49,9 @@ export async function getCategoryById(req: AuthRequest, res: Response): Promise<
  */
 export async function createCategory(req: AuthRequest, res: Response): Promise<void> {
   try {
-    const { category_name, description } = req.body;
+    const { name, description } = req.body;
 
-    if (!category_name || category_name.trim() === '') {
+    if (!name || name.trim() === '') {
       res.status(400).json({
         success: false,
         message: 'Ten the loai la bat buoc',
@@ -67,13 +59,9 @@ export async function createCategory(req: AuthRequest, res: Response): Promise<v
       return;
     }
 
-    const category = await categoryService.createCategory(category_name.trim(), description?.trim());
+    const category = await categoryService.createCategory(name.trim(), description?.trim());
 
-    res.status(201).json({
-      success: true,
-      message: 'Them the loai thanh cong',
-      data: category,
-    } as ApiResponse);
+    res.status(201).json(category); // Trả về object trực tiếp
   } catch (error) {
     if (error instanceof Error && error.message === 'Ten the loai da ton tai') {
       res.status(400).json({
@@ -96,9 +84,9 @@ export async function createCategory(req: AuthRequest, res: Response): Promise<v
 export async function updateCategory(req: AuthRequest, res: Response): Promise<void> {
   try {
     const id = parseInt(req.params.id);
-    const { category_name, description } = req.body;
+    const { name, description } = req.body;
 
-    if (!category_name || category_name.trim() === '') {
+    if (!name || name.trim() === '') {
       res.status(400).json({
         success: false,
         message: 'Ten the loai la bat buoc',
@@ -106,13 +94,9 @@ export async function updateCategory(req: AuthRequest, res: Response): Promise<v
       return;
     }
 
-    const category = await categoryService.updateCategory(id, category_name.trim(), description?.trim());
+    const category = await categoryService.updateCategory(id, name.trim(), description?.trim());
 
-    res.status(200).json({
-      success: true,
-      message: 'Cap nhat the loai thanh cong',
-      data: category,
-    } as ApiResponse);
+    res.status(200).json(category); // Trả về object trực tiếp
   } catch (error) {
     if (error instanceof Error) {
       if (error.message === 'Khong tim thay the loai') {

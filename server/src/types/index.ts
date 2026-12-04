@@ -2,25 +2,29 @@ import type { Request } from 'express';
 
 // Interface cho User trong database
 export interface User {
-  id: number;
+  user_id: number;
   email: string;
   password_hash: string;
   full_name: string;
   phone: string | null;
+  address: string | null;
   role: 'reader' | 'librarian' | 'admin';
+  status: 'active' | 'suspended' | 'inactive';
   created_at: Date;
-  is_active: boolean;
+  updated_at: Date;
 }
 
 // User không bao gồm password (dùng khi trả về client)
 export interface UserWithoutPassword {
-  id: number;
+  user_id: number;
   email: string;
   full_name: string;
   phone: string | null;
+  address: string | null;
   role: 'reader' | 'librarian' | 'admin';
+  status: 'active' | 'suspended' | 'inactive';
   created_at: Date;
-  is_active: boolean;
+  updated_at: Date;
 }
 
 // Payload để tạo JWT token
