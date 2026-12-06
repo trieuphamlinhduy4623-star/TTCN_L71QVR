@@ -13,6 +13,8 @@ import libraryCardRoutes from './routes/libraryCard.routes';
 import userRoutes from './routes/user.routes';
 import settingRoutes from './routes/setting.routes';
 import reservationRoutes from './routes/reservation.routes';
+import loanRoutes from './routes/loan.routes';
+import statisticsRoutes from './routes/statistics.routes';
 
 dotenv.config();
 
@@ -73,6 +75,8 @@ app.use('/api/library-cards', libraryCardRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/settings', settingRoutes);
 app.use('/api/reservations', reservationRoutes);
+app.use('/api/loans', loanRoutes);
+app.use('/api/statistics', statisticsRoutes);
 
 // 404 handler
 app.use((req: Request, res: Response) => {
@@ -145,6 +149,23 @@ app.listen(port, () => {
   console.log('   - GET    /api/settings/:key (admin)');
   console.log('   - PUT    /api/settings/:key (admin)');
   console.log('   - POST   /api/settings/batch (admin)');
+  console.log('   RESERVATIONS:');
+  console.log('   - POST   /api/reservations (reader)');
+  console.log('   - GET    /api/reservations/my (reader)');
+  console.log('   - DELETE /api/reservations/:id (reader)');
+  console.log('   - GET    /api/reservations (librarian, admin)');
+  console.log('   - POST   /api/reservations/:id/approve (librarian, admin)');
+  console.log('   - POST   /api/reservations/:id/reject (librarian, admin)');
+  console.log('   LOANS:');
+  console.log('   - GET    /api/loans/my (reader)');
+  console.log('   - POST   /api/loans/:id/renew (reader)');
+  console.log('   - POST   /api/loans/from-reservation (librarian, admin)');
+  console.log('   - POST   /api/loans/direct (librarian, admin)');
+  console.log('   - POST   /api/loans/:id/return (librarian, admin)');
+  console.log('   - GET    /api/loans (librarian, admin)');
+  console.log('   - POST   /api/loans/:id/pay-fine (librarian, admin)');
+  console.log('   STATISTICS:');
+  console.log('   - GET    /api/statistics/overview (admin)');
 });
 
 export { pool };

@@ -1,4 +1,4 @@
-import pool from '../config/database';
+import { pool } from '../config/database';
 import { PoolClient } from 'pg';
 
 // Interface cho reservation
@@ -25,6 +25,8 @@ export async function createReservation(input: CreateReservationInput) {
     
     const { book_id, user_id, notes } = input;
     
+    console.log(`📖 Creating reservation - user_id: ${user_id}, book_id: ${book_id}`);
+    
     // QT1: Kiểm tra thẻ độc giả (active, chưa hết hạn)
     const cardCheck = await client.query(
       `SELECT card_id, status, expiry_date, max_books
@@ -32,6 +34,8 @@ export async function createReservation(input: CreateReservationInput) {
        WHERE user_id = $1`,
       [user_id]
     );
+    
+    console.log(`🔍 Card check result:`, cardCheck.rows);
     
     if (cardCheck.rows.length === 0) {
       await client.query('ROLLBACK');

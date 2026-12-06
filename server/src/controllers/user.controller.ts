@@ -24,7 +24,10 @@ export async function getAllUsers(req: AuthRequest, res: Response): Promise<void
 export async function getUsersWithoutCard(req: AuthRequest, res: Response): Promise<void> {
   try {
     const users = await userService.getUsersWithoutCard();
-    res.json(users);
+    res.json({
+      success: true,
+      data: users
+    });
   } catch (error) {
     console.error('Loi khi lay danh sach users chua co the:', error);
     res.status(500).json({
@@ -65,6 +68,52 @@ export async function getUserById(req: AuthRequest, res: Response): Promise<void
     res.status(500).json({
       success: false,
       message: 'Loi server khi lay user'
+    });
+  }
+}
+
+/**
+ * Tim user theo email (cho chuc nang cho muon truc tiep)
+ */
+export async function findUserByEmail(req: AuthRequest, res: Response): Promise<void> {
+  try {
+    const { email } = req.query;
+
+    if (!email || typeof email !== 'string') {
+      res.status(400).json({
+        success: false,
+        message: 'Email la bat buoc'
+      });
+      return;
+    }
+
+    const user = await userService.findUserByEmail(email);
+
+    if (!user) {
+      res.status(404).json({
+        success: false,
+        message: 'Khong tim thay doc gia voi email nay'
+      });
+      return;
+    }
+
+    // Chi tra ve cac field can thiet
+    res.json({
+      success: true,
+      data: {
+        user_id: user.user_id,
+        email: user.email,
+        full_name: user.full_name,
+        phone: user.phone,
+        role: user.role,
+        status: user.status
+      }
+    });
+  } catch (error) {
+    console.error('Loi khi tim user theo email:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Loi server khi tim user'
     });
   }
 }

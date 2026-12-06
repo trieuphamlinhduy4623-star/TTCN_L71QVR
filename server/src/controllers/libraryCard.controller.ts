@@ -74,8 +74,12 @@ export async function createLibraryCard(req: AuthRequest, res: Response): Promis
 
     const card = await libraryCardService.createLibraryCard(parseInt(user_id), months);
 
-    // Trả về object trực tiếp
-    res.status(201).json(card);
+    // Trả về với success flag
+    res.status(201).json({
+      success: true,
+      data: card,
+      message: 'Tao the doc gia thanh cong'
+    });
   } catch (error) {
     console.error('Loi khi tao the doc gia:', error);
     
@@ -128,8 +132,11 @@ export async function updateLibraryCard(req: AuthRequest, res: Response): Promis
 
     const card = await libraryCardService.updateLibraryCard(cardId, updateData);
 
-    // Trả về object trực tiếp
-    res.json(card);
+    res.json({
+      success: true,
+      data: card,
+      message: 'Cap nhat the doc gia thanh cong'
+    });
   } catch (error) {
     console.error('Loi khi cap nhat the doc gia:', error);
     

@@ -15,12 +15,12 @@ interface LibraryCard {
 }
 
 interface User {
-  id: number;
+  user_id: number;
   email: string;
   full_name: string;
   phone: string | null;
   role: string;
-  is_active: boolean;
+  status: string;
 }
 
 interface LibraryCardsProps {
@@ -394,8 +394,8 @@ function LibraryCards({ token, userRole }: LibraryCardsProps) {
               >
                 <option value="">-- Chọn độc giả --</option>
                 {usersWithoutCard.map(user => (
-                  <option key={user.id} value={user.id}>
-                    {user.email}
+                  <option key={user.user_id} value={user.user_id}>
+                    {user.full_name} ({user.email})
                   </option>
                 ))}
               </select>

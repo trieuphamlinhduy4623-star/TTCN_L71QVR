@@ -10,6 +10,9 @@ router.use(authenticateToken);
 // GET /api/users/without-card - Lay users chua co the (librarian, admin) - PHAI DAT TRUOC /:id
 router.get('/without-card', requireRole(['librarian', 'admin']), userController.getUsersWithoutCard);
 
+// GET /api/users/find-by-email - Tim user theo email (librarian, admin) - PHAI DAT TRUOC /:id
+router.get('/find-by-email', requireRole(['librarian', 'admin']), userController.findUserByEmail);
+
 // GET /api/users - Lay danh sach users (admin)
 router.get('/', requireRole(['admin']), userController.getAllUsers);
 

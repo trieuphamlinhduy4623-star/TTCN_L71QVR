@@ -55,6 +55,19 @@ export async function getUserById(id: number): Promise<User | null> {
 }
 
 /**
+ * Tim user theo email (cho chuc nang cho muon truc tiep)
+ */
+export async function findUserByEmail(email: string): Promise<User | null> {
+  const result = await pool.query<User>(
+    `SELECT user_id, email, full_name, phone, address, role, status, created_at, updated_at 
+     FROM users 
+     WHERE LOWER(email) = LOWER($1) AND status = 'active'`,
+    [email]
+  );
+  return result.rows[0] || null;
+}
+
+/**
  * Tao user moi (admin only)
  */
 export async function createUser(data: {

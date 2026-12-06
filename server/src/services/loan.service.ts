@@ -1,471 +1,751 @@
 import { pool } from '../config/database';
+import { PoolClient } from 'pg';
 
-interface Loan {
-  loan_id: number;
-  card_id: number;
+// Interface cho loan
+interface CreateLoanFromReservationInput {
+  reservation_id: number;
+  librarian_id: number;
+  notes?: string;
+}
+
+interface CreateDirectLoanInput {
   book_id: number;
-  loan_date: string;
-  due_date: string;
-  return_date: string | null;
-  renewal_count: number;
-  status: 'borrowed' | 'returned' | 'overdue';
-  fine_amount: number;
-  notes: string | null;
-  created_at: string;
-  updated_at: string;
+  user_id: number;
+  librarian_id: number;
+  notes?: string;
 }
 
-interface LoanWithDetails extends Loan {
-  book_title: string;
-  book_isbn: string | null;
-  card_number: string;
-  user_full_name: string;
-  user_email: string;
+interface LoanFilters {
+  user_id?: number;
+  status?: string;
+  book_id?: number;
 }
 
-/**
- * Mượn sách mới
- */
-export async function borrowBook(
-  cardId: number,
-  bookId: number,
-  loanDurationDays: number = 14
-): Promise<LoanWithDetails> {
+// ============================================
+// SERVICE: Tạo phiếu mượn từ đặt trước (Librarian)
+// ============================================
+export async function createLoanFromReservation(input: CreateLoanFromReservationInput) {
   const client = await pool.connect();
-
+  
   try {
     await client.query('BEGIN');
-
-    // 1. Kiểm tra thẻ độc giả còn hiệu lực không
-    const cardCheck = await client.query(
-      'SELECT status, expiry_date FROM library_cards WHERE card_id = $1',
-      [cardId]
+    
+    const { reservation_id, librarian_id, notes } = input;
+    
+    console.log('🔍 Bắt đầu lập phiếu mượn từ đặt trước...');
+    
+    // ────────────────────────────────────────────────────
+    // 1. KIỂM TRA RESERVATION
+    // ────────────────────────────────────────────────────
+    const resCheck = await client.query(
+      `SELECT 
+        r.reservation_id,
+        r.book_id,
+        r.user_id,
+        r.status,
+        r.expiry_date,
+        b.title as book_title,
+        u.full_name as user_name,
+        c.card_id,
+        c.status as card_status,
+        c.expiry_date as card_expiry
+       FROM book_reservations r
+       JOIN books b ON r.book_id = b.book_id
+       JOIN users u ON r.user_id = u.user_id
+       JOIN library_cards c ON r.user_id = c.user_id
+       WHERE r.reservation_id = $1
+       FOR UPDATE`,
+      [reservation_id]
     );
-
-    if (cardCheck.rows.length === 0) {
-      throw new Error('Không tìm thấy thẻ độc giả');
+    
+    if (resCheck.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { error: 'Không tìm thấy đặt trước này.' };
     }
-
-    const card = cardCheck.rows[0];
-    if (card.status !== 'active') {
-      throw new Error('Thẻ độc giả không còn hoạt động');
+    
+    const reservation = resCheck.rows[0];
+    
+    // Kiểm tra status = 'da_duyet'
+    if (reservation.status !== 'da_duyet') {
+      await client.query('ROLLBACK');
+      return { error: `Không thể lập phiếu mượn. Trạng thái hiện tại: ${reservation.status}` };
     }
-
-    if (new Date(card.expiry_date) < new Date()) {
-      throw new Error('Thẻ độc giả đã hết hạn');
+    
+    // Kiểm tra chưa quá expiry_date
+    if (reservation.expiry_date && new Date(reservation.expiry_date) < new Date()) {
+      await client.query('ROLLBACK');
+      return { error: 'Yêu cầu đặt trước đã hết hạn nhận sách.' };
     }
-
-    // 2. Kiểm tra sách còn không
-    const bookCheck = await client.query(
-      'SELECT available_quantity, title FROM books WHERE book_id = $1',
-      [bookId]
-    );
-
-    if (bookCheck.rows.length === 0) {
-      throw new Error('Không tìm thấy sách');
+    
+    console.log(`✓ Đặt trước hợp lệ: ${reservation.book_title} cho ${reservation.user_name}`);
+    
+    // ────────────────────────────────────────────────────
+    // 2. KIỂM TRA LẠI THẺ ĐỘC GIẢ
+    // ────────────────────────────────────────────────────
+    if (reservation.card_status !== 'active') {
+      await client.query('ROLLBACK');
+      return { error: 'Thẻ độc giả đã bị khóa. Không thể cho mượn.' };
     }
-
-    if (bookCheck.rows[0].available_quantity <= 0) {
-      throw new Error('Sách đã hết');
+    
+    if (new Date(reservation.card_expiry) < new Date()) {
+      await client.query('ROLLBACK');
+      return { error: 'Thẻ độc giả đã hết hạn.' };
     }
-
-    // 3. Lấy settings
+    
+    // ────────────────────────────────────────────────────
+    // 3. LẤY CẤU HÌNH HỆ THỐNG
+    // ────────────────────────────────────────────────────
     const settingsResult = await client.query(
-      'SELECT key, value FROM settings WHERE key IN ($1, $2)',
-      ['max_loans_per_user', 'loan_duration_days']
+      `SELECT key, value FROM system_settings 
+       WHERE key IN ('loan_period_days', 'max_renewals')`
     );
-
-    const settings: { [key: string]: string } = {};
+    
+    const settings: any = {};
     settingsResult.rows.forEach(row => {
       settings[row.key] = row.value;
     });
+    
+    const loanPeriodDays = parseInt(settings.loan_period_days || '14');
+    const maxRenewals = parseInt(settings.max_renewals || '2');
+    
+    // Tính due_date
+    const dueDate = new Date();
+    dueDate.setDate(dueDate.getDate() + loanPeriodDays);
+    
+    console.log(`✓ Thời gian mượn: ${loanPeriodDays} ngày (hạn trả: ${dueDate.toLocaleDateString('vi-VN')})`);
+    
+    // ────────────────────────────────────────────────────
+    // 4. TẠO PHIẾU MƯỢN
+    // ────────────────────────────────────────────────────
+    const loanResult = await client.query(
+      `INSERT INTO book_loans (
+        book_id,
+        user_id,
+        reservation_id,
+        loan_date,
+        due_date,
+        renewed_count,
+        max_renewals,
+        status,
+        notes,
+        created_by
+      )
+      VALUES ($1, $2, $3, NOW(), $4, 0, $5, 'dang_muon', $6, $7)
+      RETURNING *`,
+      [
+        reservation.book_id,
+        reservation.user_id,
+        reservation_id,
+        dueDate,
+        maxRenewals,
+        notes || null,
+        librarian_id
+      ]
+    );
+    
+    const loan = loanResult.rows[0];
+    console.log(`✓ Tạo phiếu mượn #${loan.loan_id} thành công`);
+    
+    // ────────────────────────────────────────────────────
+    // 5. CẬP NHẬT RESERVATION → 'da_muon'
+    // ────────────────────────────────────────────────────
+    await client.query(
+      `UPDATE book_reservations 
+       SET status = 'da_muon', updated_at = NOW()
+       WHERE reservation_id = $1`,
+      [reservation_id]
+    );
+    
+    console.log(`✓ Cập nhật đặt trước → 'da_muon'`);
+    
+    // LƯU Ý: KHÔNG thay đổi available_quantity
+    // (Đã giảm khi đặt trước, chỉ trả lại khi trả sách)
+    
+    await client.query('COMMIT');
+    
+    console.log('✅ LẬP PHIẾU MƯỢN THÀNH CÔNG');
+    
+    return {
+      success: true,
+      loan,
+      message: `Lập phiếu mượn thành công cho ${reservation.user_name}. Hạn trả: ${dueDate.toLocaleDateString('vi-VN')}`
+    };
+    
+  } catch (error: any) {
+    await client.query('ROLLBACK');
+    console.error('❌ Lỗi lập phiếu mượn:', error.message);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 
-    const maxLoans = parseInt(settings.max_loans_per_user || '5');
-    const durationDays = parseInt(settings.loan_duration_days || '14');
-
-    // 4. Kiểm tra số sách đang mượn
+// ============================================
+// SERVICE: Cho mượn trực tiếp tại quầy (Librarian)
+// ============================================
+export async function createDirectLoan(input: CreateDirectLoanInput) {
+  const client = await pool.connect();
+  
+  try {
+    await client.query('BEGIN');
+    
+    const { book_id, user_id, librarian_id, notes } = input;
+    
+    console.log('🔍 Bắt đầu cho mượn trực tiếp...');
+    
+    // ────────────────────────────────────────────────────
+    // 1. KIỂM TRA THẺ ĐỘC GIẢ
+    // ────────────────────────────────────────────────────
+    const cardCheck = await client.query(
+      `SELECT card_id, status, expiry_date, max_books
+       FROM library_cards
+       WHERE user_id = $1`,
+      [user_id]
+    );
+    
+    if (cardCheck.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { error: 'Độc giả chưa có thẻ.' };
+    }
+    
+    const card = cardCheck.rows[0];
+    
+    if (card.status !== 'active') {
+      await client.query('ROLLBACK');
+      return { error: 'Thẻ độc giả đã bị khóa.' };
+    }
+    
+    if (new Date(card.expiry_date) < new Date()) {
+      await client.query('ROLLBACK');
+      return { error: 'Thẻ độc giả đã hết hạn.' };
+    }
+    
+    console.log('✓ Thẻ độc giả hợp lệ');
+    
+    // ────────────────────────────────────────────────────
+    // 2. KIỂM TRA SỐ SÁCH ĐANG MƯỢN
+    // ────────────────────────────────────────────────────
     const currentLoansResult = await client.query(
       `SELECT COUNT(*) as count 
        FROM book_loans 
-       WHERE card_id = $1 AND status = 'borrowed'`,
-      [cardId]
+       WHERE user_id = $1 AND return_date IS NULL`,
+      [user_id]
     );
-
+    
     const currentLoans = parseInt(currentLoansResult.rows[0].count);
-    if (currentLoans >= maxLoans) {
-      throw new Error(`Đã đạt giới hạn ${maxLoans} sách mượn`);
+    
+    if (currentLoans >= card.max_books) {
+      await client.query('ROLLBACK');
+      return { error: `Độc giả đã mượn ${currentLoans}/${card.max_books} sách. Không thể mượn thêm.` };
     }
-
-    // 5. Tạo phiếu mượn
-    const loanDate = new Date();
-    const dueDate = new Date();
-    dueDate.setDate(dueDate.getDate() + (loanDurationDays || durationDays));
-
-    const loanResult = await client.query<Loan>(
-      `INSERT INTO book_loans (card_id, book_id, loan_date, due_date, status)
-       VALUES ($1, $2, $3, $4, 'borrowed')
-       RETURNING *`,
-      [cardId, bookId, loanDate, dueDate]
+    
+    console.log(`✓ Số sách hiện tại: ${currentLoans}/${card.max_books}`);
+    
+    // ────────────────────────────────────────────────────
+    // 3. KIỂM TRA NỢ PHẠT VÀ SÁCH QUÁ HẠN
+    // ────────────────────────────────────────────────────
+    const fineCheck = await client.query(
+      `SELECT SUM(fine_amount) as total_fine
+       FROM book_loans
+       WHERE user_id = $1 AND fine_amount > 0 AND fine_paid = FALSE`,
+      [user_id]
     );
-
-    const loan = loanResult.rows[0];
-
-    // 6. Giảm available_quantity
+    
+    const totalFine = parseFloat(fineCheck.rows[0].total_fine || 0);
+    
+    if (totalFine > 0) {
+      await client.query('ROLLBACK');
+      return { error: `Độc giả còn nợ phí phạt ${totalFine.toLocaleString('vi-VN')} VNĐ. Vui lòng thanh toán trước.` };
+    }
+    
+    const overdueCheck = await client.query(
+      `SELECT COUNT(*) as count
+       FROM book_loans
+       WHERE user_id = $1 AND status = 'qua_han' AND return_date IS NULL`,
+      [user_id]
+    );
+    
+    const overdueBooks = parseInt(overdueCheck.rows[0].count);
+    
+    if (overdueBooks > 0) {
+      await client.query('ROLLBACK');
+      return { error: `Độc giả có ${overdueBooks} sách quá hạn chưa trả.` };
+    }
+    
+    console.log('✓ Không có nợ phạt hoặc sách quá hạn');
+    
+    // ────────────────────────────────────────────────────
+    // 4. KIỂM TRA VÀ GIẢM TỒN KHO (FOR UPDATE)
+    // ────────────────────────────────────────────────────
+    const bookCheck = await client.query(
+      `SELECT book_id, title, available_quantity
+       FROM books
+       WHERE book_id = $1
+       FOR UPDATE`,
+      [book_id]
+    );
+    
+    if (bookCheck.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { error: 'Không tìm thấy sách này.' };
+    }
+    
+    const book = bookCheck.rows[0];
+    
+    if (book.available_quantity <= 0) {
+      await client.query('ROLLBACK');
+      return { error: `Sách "${book.title}" đã hết.` };
+    }
+    
+    // Giảm available_quantity
     await client.query(
-      'UPDATE books SET available_quantity = available_quantity - 1 WHERE book_id = $1',
-      [bookId]
+      `UPDATE books 
+       SET available_quantity = available_quantity - 1,
+           updated_at = NOW()
+       WHERE book_id = $1`,
+      [book_id]
     );
-
+    
+    console.log(`✓ Giảm tồn kho: ${book.available_quantity} → ${book.available_quantity - 1}`);
+    
+    // ────────────────────────────────────────────────────
+    // 5. LẤY CẤU HÌNH VÀ TẠO PHIẾU MƯỢN
+    // ────────────────────────────────────────────────────
+    const settingsResult = await client.query(
+      `SELECT key, value FROM system_settings 
+       WHERE key IN ('loan_period_days', 'max_renewals')`
+    );
+    
+    const settings: any = {};
+    settingsResult.rows.forEach(row => {
+      settings[row.key] = row.value;
+    });
+    
+    const loanPeriodDays = parseInt(settings.loan_period_days || '14');
+    const maxRenewals = parseInt(settings.max_renewals || '2');
+    
+    const dueDate = new Date();
+    dueDate.setDate(dueDate.getDate() + loanPeriodDays);
+    
+    const loanResult = await client.query(
+      `INSERT INTO book_loans (
+        book_id,
+        user_id,
+        reservation_id,
+        loan_date,
+        due_date,
+        renewed_count,
+        max_renewals,
+        status,
+        notes,
+        created_by
+      )
+      VALUES ($1, $2, NULL, NOW(), $3, 0, $4, 'dang_muon', $5, $6)
+      RETURNING *`,
+      [book_id, user_id, dueDate, maxRenewals, notes || null, librarian_id]
+    );
+    
+    const loan = loanResult.rows[0];
+    
     await client.query('COMMIT');
-
-    // 7. Lấy thông tin chi tiết
-    const detailResult = await client.query<LoanWithDetails>(
-      `SELECT 
-        bl.*,
-        b.title as book_title,
-        b.isbn as book_isbn,
-        lc.card_number,
-        u.full_name as user_full_name,
-        u.email as user_email
-       FROM book_loans bl
-       JOIN books b ON bl.book_id = b.book_id
-       JOIN library_cards lc ON bl.card_id = lc.card_id
-       JOIN users u ON lc.user_id = u.id
-       WHERE bl.loan_id = $1`,
-      [loan.loan_id]
-    );
-
-    return detailResult.rows[0];
-
-  } catch (error) {
+    
+    console.log('✅ CHO MƯỢN TRỰC TIẾP THÀNH CÔNG');
+    
+    return {
+      success: true,
+      loan,
+      message: `Cho mượn sách "${book.title}" thành công. Hạn trả: ${dueDate.toLocaleDateString('vi-VN')}`
+    };
+    
+  } catch (error: any) {
     await client.query('ROLLBACK');
+    console.error('❌ Lỗi cho mượn trực tiếp:', error.message);
     throw error;
   } finally {
     client.release();
   }
 }
 
-/**
- * Trả sách
- */
-export async function returnBook(loanId: number): Promise<LoanWithDetails> {
+// ============================================
+// SERVICE: Trả sách (Librarian)
+// ============================================
+export async function returnBook(loan_id: number, librarian_id: number) {
   const client = await pool.connect();
-
+  
   try {
     await client.query('BEGIN');
-
-    // 1. Lấy thông tin phiếu mượn
-    const loanCheck = await client.query<Loan>(
-      'SELECT * FROM book_loans WHERE loan_id = $1',
-      [loanId]
+    
+    console.log('🔍 Bắt đầu xử lý trả sách...');
+    
+    // ────────────────────────────────────────────────────
+    // 1. LẤY THÔNG TIN PHIẾU MƯỢN
+    // ────────────────────────────────────────────────────
+    const loanCheck = await client.query(
+      `SELECT l.*, b.title as book_title
+       FROM book_loans l
+       JOIN books b ON l.book_id = b.book_id
+       WHERE l.loan_id = $1 AND l.return_date IS NULL
+       FOR UPDATE`,
+      [loan_id]
     );
-
+    
     if (loanCheck.rows.length === 0) {
-      throw new Error('Không tìm thấy phiếu mượn');
+      await client.query('ROLLBACK');
+      return { error: 'Không tìm thấy phiếu mượn hoặc sách đã được trả.' };
     }
-
+    
     const loan = loanCheck.rows[0];
-
-    if (loan.status === 'returned') {
-      throw new Error('Sách đã được trả');
-    }
-
-    // 2. Tính phí phạt nếu quá hạn
+    
+    console.log(`✓ Tìm thấy phiếu mượn #${loan_id}: ${loan.book_title}`);
+    
+    // ────────────────────────────────────────────────────
+    // 2. TÍNH PHÍ PHẠT (NẾU QUÁ HẠN)
+    // ────────────────────────────────────────────────────
     const returnDate = new Date();
     const dueDate = new Date(loan.due_date);
+    
     let fineAmount = 0;
-
+    let overdueDays = 0;
+    
     if (returnDate > dueDate) {
-      // Lấy fine_per_day từ settings
-      const settingsResult = await client.query(
-        'SELECT value FROM settings WHERE key = $1',
-        ['fine_per_day']
+      overdueDays = Math.ceil((returnDate.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
+      
+      // Lấy mức phạt từ settings
+      const fineResult = await client.query(
+        `SELECT value FROM system_settings WHERE key = 'fine_per_day'`
       );
-
-      const finePerDay = parseInt(settingsResult.rows[0]?.value || '5000');
-      const overdueDays = Math.ceil((returnDate.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
+      const finePerDay = parseFloat(fineResult.rows[0]?.value || '5000');
+      
       fineAmount = overdueDays * finePerDay;
+      
+      console.log(`⚠️ Trả trễ ${overdueDays} ngày → Phạt ${fineAmount.toLocaleString('vi-VN')} VNĐ`);
+    } else {
+      console.log('✓ Trả đúng hạn, không phạt');
     }
-
-    // 3. Cập nhật phiếu mượn
+    
+    // ────────────────────────────────────────────────────
+    // 3. CẬP NHẬT PHIẾU MƯỢN
+    // ────────────────────────────────────────────────────
     await client.query(
       `UPDATE book_loans 
-       SET return_date = $1, status = 'returned', fine_amount = $2, updated_at = CURRENT_TIMESTAMP
-       WHERE loan_id = $3`,
-      [returnDate, fineAmount, loanId]
+       SET return_date = NOW(),
+           status = 'da_tra',
+           fine_amount = $1,
+           updated_at = NOW()
+       WHERE loan_id = $2`,
+      [fineAmount, loan_id]
     );
-
-    // 4. Tăng available_quantity
+    
+    console.log('✓ Cập nhật phiếu mượn → "da_tra"');
+    
+    // ────────────────────────────────────────────────────
+    // 4. TRẢ SÁCH VÀO KHO (TĂNG AVAILABLE_QUANTITY)
+    // ────────────────────────────────────────────────────
     await client.query(
-      'UPDATE books SET available_quantity = available_quantity + 1 WHERE book_id = $1',
+      `UPDATE books 
+       SET available_quantity = available_quantity + 1,
+           updated_at = NOW()
+       WHERE book_id = $1`,
       [loan.book_id]
     );
-
+    
+    console.log('✓ Trả sách vào kho: available_quantity + 1');
+    
     await client.query('COMMIT');
-
-    // 5. Lấy thông tin chi tiết
-    const detailResult = await client.query<LoanWithDetails>(
-      `SELECT 
-        bl.*,
-        b.title as book_title,
-        b.isbn as book_isbn,
-        lc.card_number,
-        u.full_name as user_full_name,
-        u.email as user_email
-       FROM book_loans bl
-       JOIN books b ON bl.book_id = b.book_id
-       JOIN library_cards lc ON bl.card_id = lc.card_id
-       JOIN users u ON lc.user_id = u.id
-       WHERE bl.loan_id = $1`,
-      [loanId]
-    );
-
-    return detailResult.rows[0];
-
-  } catch (error) {
+    
+    console.log('✅ TRẢ SÁCH THÀNH CÔNG');
+    
+    return {
+      success: true,
+      overdue_days: overdueDays,
+      fine_amount: fineAmount,
+      message: overdueDays > 0 
+        ? `Trả sách thành công. Phí phạt: ${fineAmount.toLocaleString('vi-VN')} VNĐ (${overdueDays} ngày)`
+        : 'Trả sách thành công.'
+    };
+    
+  } catch (error: any) {
     await client.query('ROLLBACK');
+    console.error('❌ Lỗi trả sách:', error.message);
     throw error;
   } finally {
     client.release();
   }
 }
 
-/**
- * Gia hạn sách
- */
-export async function renewLoan(loanId: number): Promise<LoanWithDetails> {
+// ============================================
+// SERVICE: Gia hạn sách (Reader/Librarian)
+// ============================================
+export async function renewLoan(loan_id: number, user_id: number) {
   const client = await pool.connect();
-
+  
   try {
     await client.query('BEGIN');
-
-    // 1. Lấy thông tin phiếu mượn
-    const loanCheck = await client.query<Loan>(
-      'SELECT * FROM book_loans WHERE loan_id = $1',
-      [loanId]
+    
+    console.log('🔍 Bắt đầu gia hạn sách...');
+    
+    // ────────────────────────────────────────────────────
+    // 1. KIỂM TRA PHIẾU MƯỢN
+    // ────────────────────────────────────────────────────
+    const loanCheck = await client.query(
+      `SELECT l.*, b.title as book_title, b.book_id
+       FROM book_loans l
+       JOIN books b ON l.book_id = b.book_id
+       WHERE l.loan_id = $1 AND l.user_id = $2 AND l.return_date IS NULL
+       FOR UPDATE`,
+      [loan_id, user_id]
     );
-
+    
     if (loanCheck.rows.length === 0) {
-      throw new Error('Không tìm thấy phiếu mượn');
+      await client.query('ROLLBACK');
+      return { error: 'Không tìm thấy phiếu mượn hoặc sách đã trả.' };
     }
-
+    
     const loan = loanCheck.rows[0];
-
-    if (loan.status !== 'borrowed') {
-      throw new Error('Chỉ có thể gia hạn sách đang mượn');
+    
+    console.log(`✓ Tìm thấy phiếu mượn: ${loan.book_title}`);
+    
+    // ────────────────────────────────────────────────────
+    // 2. KIỂM TRA CÁC ĐIỀU KIỆN GIA HẠN
+    // ────────────────────────────────────────────────────
+    
+    // QT6.1: Chưa quá hạn
+    const now = new Date();
+    const dueDate = new Date(loan.due_date);
+    
+    if (now > dueDate) {
+      await client.query('ROLLBACK');
+      return { error: 'Không thể gia hạn sách đã quá hạn. Vui lòng trả sách.' };
     }
-
-    // 2. Kiểm tra quá hạn
-    if (new Date() > new Date(loan.due_date)) {
-      throw new Error('Không thể gia hạn sách quá hạn');
+    
+    // QT6.2: Chưa vượt số lần gia hạn tối đa
+    if (loan.renewed_count >= loan.max_renewals) {
+      await client.query('ROLLBACK');
+      return { error: `Đã đạt số lần gia hạn tối đa (${loan.max_renewals} lần).` };
     }
-
-    // 3. Lấy max_renewals từ settings
+    
+    // QT6.3: Không có người khác đang đặt sách này
+    const reservationCheck = await client.query(
+      `SELECT COUNT(*) as count 
+       FROM book_reservations 
+       WHERE book_id = $1 AND status IN ('cho_duyet', 'da_duyet')`,
+      [loan.book_id]
+    );
+    
+    const hasReservation = parseInt(reservationCheck.rows[0].count) > 0;
+    
+    if (hasReservation) {
+      await client.query('ROLLBACK');
+      return { error: 'Không thể gia hạn vì có người khác đang đặt trước sách này.' };
+    }
+    
+    console.log('✓ Đủ điều kiện gia hạn');
+    
+    // ────────────────────────────────────────────────────
+    // 3. TÍNH HẠN TRẢ MỚI
+    // ────────────────────────────────────────────────────
     const settingsResult = await client.query(
-      'SELECT value FROM settings WHERE key = $1',
-      ['max_renewals']
+      `SELECT value FROM system_settings WHERE key = 'loan_period_days'`
     );
-
-    const maxRenewals = parseInt(settingsResult.rows[0]?.value || '2');
-
-    if (loan.renewal_count >= maxRenewals) {
-      throw new Error(`Đã đạt giới hạn ${maxRenewals} lần gia hạn`);
-    }
-
-    // 4. Lấy loan_duration_days
-    const durationResult = await client.query(
-      'SELECT value FROM settings WHERE key = $1',
-      ['loan_duration_days']
-    );
-
-    const durationDays = parseInt(durationResult.rows[0]?.value || '14');
-
-    // 5. Tính due_date mới
+    const loanPeriodDays = parseInt(settingsResult.rows[0]?.value || '14');
+    
     const newDueDate = new Date(loan.due_date);
-    newDueDate.setDate(newDueDate.getDate() + durationDays);
-
-    // 6. Cập nhật
+    newDueDate.setDate(newDueDate.getDate() + loanPeriodDays);
+    
+    console.log(`✓ Hạn trả mới: ${newDueDate.toLocaleDateString('vi-VN')} (cộng thêm ${loanPeriodDays} ngày)`);
+    
+    // ────────────────────────────────────────────────────
+    // 4. CẬP NHẬT PHIẾU MƯỢN
+    // ────────────────────────────────────────────────────
     await client.query(
       `UPDATE book_loans 
-       SET due_date = $1, renewal_count = renewal_count + 1, updated_at = CURRENT_TIMESTAMP
+       SET due_date = $1,
+           renewed_count = renewed_count + 1,
+           updated_at = NOW()
        WHERE loan_id = $2`,
-      [newDueDate, loanId]
+      [newDueDate, loan_id]
     );
-
+    
     await client.query('COMMIT');
-
-    // 7. Lấy thông tin chi tiết
-    const detailResult = await client.query<LoanWithDetails>(
-      `SELECT 
-        bl.*,
-        b.title as book_title,
-        b.isbn as book_isbn,
-        lc.card_number,
-        u.full_name as user_full_name,
-        u.email as user_email
-       FROM book_loans bl
-       JOIN books b ON bl.book_id = b.book_id
-       JOIN library_cards lc ON bl.card_id = lc.card_id
-       JOIN users u ON lc.user_id = u.id
-       WHERE bl.loan_id = $1`,
-      [loanId]
-    );
-
-    return detailResult.rows[0];
-
-  } catch (error) {
+    
+    console.log('✅ GIA HẠN THÀNH CÔNG');
+    
+    return {
+      success: true,
+      new_due_date: newDueDate,
+      renewed_count: loan.renewed_count + 1,
+      max_renewals: loan.max_renewals,
+      message: `Gia hạn thành công. Hạn trả mới: ${newDueDate.toLocaleDateString('vi-VN')}. Đã gia hạn ${loan.renewed_count + 1}/${loan.max_renewals} lần.`
+    };
+    
+  } catch (error: any) {
     await client.query('ROLLBACK');
+    console.error('❌ Lỗi gia hạn:', error.message);
     throw error;
   } finally {
     client.release();
   }
 }
 
-/**
- * Lấy tất cả phiếu mượn
- */
-export async function getAllLoans(filters?: {
-  status?: string;
-  cardId?: number;
-  bookId?: number;
-}): Promise<LoanWithDetails[]> {
+// ============================================
+// SERVICE: Lấy danh sách mượn của tôi (Reader)
+// ============================================
+export async function getMyLoans(user_id: number) {
+  try {
+    console.log(`📖 Fetching loans for user_id: ${user_id}`);
+    
+    const result = await pool.query(
+      `SELECT 
+        l.loan_id,
+        l.book_id,
+        b.title,
+        b.isbn,
+        b.cover_image,
+        l.loan_date,
+        l.due_date,
+        l.return_date,
+        l.renewed_count,
+        l.max_renewals,
+        l.status,
+        l.fine_amount,
+        l.fine_paid,
+        l.notes,
+        c.name as category_name,
+        COALESCE(
+          json_agg(
+            json_build_object('author_id', a.author_id, 'name', a.name)
+          ) FILTER (WHERE a.author_id IS NOT NULL),
+          '[]'
+        ) as authors
+      FROM book_loans l
+      JOIN books b ON l.book_id = b.book_id
+      LEFT JOIN categories c ON b.category_id = c.category_id
+      LEFT JOIN book_authors ba ON b.book_id = ba.book_id
+      LEFT JOIN authors a ON ba.author_id = a.author_id
+      WHERE l.user_id = $1
+      GROUP BY l.loan_id, b.book_id, b.title, b.isbn, b.cover_image, 
+               c.name, l.loan_date, l.due_date, l.return_date,
+               l.renewed_count, l.max_renewals, l.status, l.fine_amount, 
+               l.fine_paid, l.notes
+      ORDER BY l.loan_date DESC`,
+      [user_id]
+    );
+    
+    console.log(`✓ Found ${result.rows.length} loans`);
+    return result.rows;
+  } catch (error: any) {
+    console.error('❌ Error in getMyLoans:', error.message);
+    console.error('Stack:', error.stack);
+    throw error;
+  }
+}
+
+// ============================================
+// SERVICE: Lấy tất cả phiếu mượn (Librarian)
+// ============================================
+export async function getAllLoans(filters: LoanFilters = {}) {
   let query = `
     SELECT 
-      bl.*,
-      b.title as book_title,
-      b.isbn as book_isbn,
-      lc.card_number,
-      u.full_name as user_full_name,
-      u.email as user_email
-    FROM book_loans bl
-    JOIN books b ON bl.book_id = b.book_id
-    JOIN library_cards lc ON bl.card_id = lc.card_id
-    JOIN users u ON lc.user_id = u.id
-    WHERE 1=1
+      l.loan_id,
+      l.book_id,
+      b.title,
+      b.isbn,
+      l.user_id,
+      u.full_name,
+      u.email,
+      u.phone,
+      l.reservation_id,
+      l.loan_date,
+      l.due_date,
+      l.return_date,
+      l.renewed_count,
+      l.max_renewals,
+      l.status,
+      l.fine_amount,
+      l.fine_paid,
+      l.notes,
+      l.created_by,
+      lib.full_name as librarian_name,
+      COALESCE(
+        json_agg(
+          json_build_object('author_id', a.author_id, 'name', a.name)
+        ) FILTER (WHERE a.author_id IS NOT NULL),
+        '[]'
+      ) as authors
+    FROM book_loans l
+    JOIN books b ON l.book_id = b.book_id
+    JOIN users u ON l.user_id = u.user_id
+    LEFT JOIN users lib ON l.created_by = lib.user_id
+    LEFT JOIN book_authors ba ON b.book_id = ba.book_id
+    LEFT JOIN authors a ON ba.author_id = a.author_id
   `;
-
+  
+  const conditions: string[] = [];
   const params: any[] = [];
-  let paramCount = 1;
-
-  if (filters?.status) {
-    query += ` AND bl.status = $${paramCount}`;
+  let paramIndex = 1;
+  
+  if (filters.user_id) {
+    conditions.push(`l.user_id = $${paramIndex++}`);
+    params.push(filters.user_id);
+  }
+  
+  if (filters.status) {
+    conditions.push(`l.status = $${paramIndex++}`);
     params.push(filters.status);
-    paramCount++;
   }
-
-  if (filters?.cardId) {
-    query += ` AND bl.card_id = $${paramCount}`;
-    params.push(filters.cardId);
-    paramCount++;
+  
+  if (filters.book_id) {
+    conditions.push(`l.book_id = $${paramIndex++}`);
+    params.push(filters.book_id);
   }
-
-  if (filters?.bookId) {
-    query += ` AND bl.book_id = $${paramCount}`;
-    params.push(filters.bookId);
-    paramCount++;
+  
+  if (conditions.length > 0) {
+    query += ' WHERE ' + conditions.join(' AND ');
   }
-
-  query += ' ORDER BY bl.loan_date DESC';
-
-  const result = await pool.query<LoanWithDetails>(query, params);
+  
+  query += `
+    GROUP BY l.loan_id, b.book_id, b.title, b.isbn,
+             u.user_id, u.full_name, u.email, u.phone,
+             l.reservation_id, l.loan_date, l.due_date, l.return_date,
+             l.renewed_count, l.max_renewals, l.status, l.fine_amount,
+             l.fine_paid, l.notes, l.created_by, lib.full_name
+    ORDER BY l.loan_date DESC
+  `;
+  
+  const result = await pool.query(query, params);
   return result.rows;
 }
 
-/**
- * Lấy phiếu mượn theo ID
- */
-export async function getLoanById(loanId: number): Promise<LoanWithDetails | null> {
-  const result = await pool.query<LoanWithDetails>(
-    `SELECT 
-      bl.*,
-      b.title as book_title,
-      b.isbn as book_isbn,
-      lc.card_number,
-      u.full_name as user_full_name,
-      u.email as user_email
-     FROM book_loans bl
-     JOIN books b ON bl.book_id = b.book_id
-     JOIN library_cards lc ON bl.card_id = lc.card_id
-     JOIN users u ON lc.user_id = u.id
-     WHERE bl.loan_id = $1`,
-    [loanId]
-  );
-
-  return result.rows[0] || null;
-}
-
-/**
- * Lấy phiếu quá hạn
- */
-export async function getOverdueLoans(): Promise<LoanWithDetails[]> {
-  const result = await pool.query<LoanWithDetails>(
-    `SELECT 
-      bl.*,
-      b.title as book_title,
-      b.isbn as book_isbn,
-      lc.card_number,
-      u.full_name as user_full_name,
-      u.email as user_email
-     FROM book_loans bl
-     JOIN books b ON bl.book_id = b.book_id
-     JOIN library_cards lc ON bl.card_id = lc.card_id
-     JOIN users u ON lc.user_id = u.id
-     WHERE bl.status = 'borrowed' AND bl.due_date < CURRENT_DATE
-     ORDER BY bl.due_date ASC`
-  );
-
-  return result.rows;
-}
-
-/**
- * Cập nhật trạng thái quá hạn (chạy định kỳ)
- */
-export async function updateOverdueStatus(): Promise<number> {
-  const result = await pool.query(
-    `UPDATE book_loans 
-     SET status = 'overdue', updated_at = CURRENT_TIMESTAMP
-     WHERE status = 'borrowed' AND due_date < CURRENT_DATE
-     RETURNING loan_id`
-  );
-
-  return result.rows.length;
-}
-
-/**
- * Xóa phiếu mượn (admin only, cẩn thận)
- */
-export async function deleteLoan(loanId: number): Promise<void> {
+// ============================================
+// SERVICE: Thanh toán phí phạt (Librarian)
+// ============================================
+export async function payFine(loan_id: number, librarian_id: number) {
   const client = await pool.connect();
-
+  
   try {
     await client.query('BEGIN');
-
-    // Lấy thông tin trước khi xóa
-    const loanCheck = await client.query<Loan>(
-      'SELECT * FROM book_loans WHERE loan_id = $1',
-      [loanId]
+    
+    const result = await client.query(
+      `UPDATE book_loans 
+       SET fine_paid = TRUE, updated_at = NOW()
+       WHERE loan_id = $1 AND fine_amount > 0
+       RETURNING loan_id, fine_amount`,
+      [loan_id]
     );
-
-    if (loanCheck.rows.length === 0) {
-      throw new Error('Không tìm thấy phiếu mượn');
+    
+    if (result.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { error: 'Không tìm thấy phiếu mượn hoặc không có phí phạt.' };
     }
-
-    const loan = loanCheck.rows[0];
-
-    // Nếu chưa trả, cần tăng lại available_quantity
-    if (loan.status === 'borrowed' || loan.status === 'overdue') {
-      await client.query(
-        'UPDATE books SET available_quantity = available_quantity + 1 WHERE book_id = $1',
-        [loan.book_id]
-      );
-    }
-
-    // Xóa
-    await client.query('DELETE FROM book_loans WHERE loan_id = $1', [loanId]);
-
+    
     await client.query('COMMIT');
-
-  } catch (error) {
+    
+    return {
+      success: true,
+      message: `Đã thu phí phạt ${result.rows[0].fine_amount.toLocaleString('vi-VN')} VNĐ`
+    };
+    
+  } catch (error: any) {
     await client.query('ROLLBACK');
     throw error;
   } finally {

@@ -7,7 +7,7 @@ import * as reservationService from '../services/reservation.service';
 export async function createReservation(req: Request, res: Response) {
   try {
     const { book_id, notes } = req.body;
-    const user_id = (req as any).user.user_id;
+    const user_id = (req as any).user.userId;  // JWT has userId not user_id
     
     if (!book_id) {
       return res.status(400).json({ error: 'Thiếu thông tin book_id' });
@@ -36,7 +36,7 @@ export async function createReservation(req: Request, res: Response) {
 // ============================================
 export async function getMyReservations(req: Request, res: Response) {
   try {
-    const user_id = (req as any).user.user_id;
+    const user_id = (req as any).user.userId;  // JWT has userId
     
     const reservations = await reservationService.getMyReservations(user_id);
     
@@ -54,7 +54,7 @@ export async function getMyReservations(req: Request, res: Response) {
 export async function cancelReservation(req: Request, res: Response) {
   try {
     const reservation_id = parseInt(req.params.id);
-    const user_id = (req as any).user.user_id;
+    const user_id = (req as any).user.userId;  // JWT has userId
     
     if (isNaN(reservation_id)) {
       return res.status(400).json({ error: 'ID đặt trước không hợp lệ' });
@@ -102,7 +102,7 @@ export async function getAllReservations(req: Request, res: Response) {
 export async function approveReservation(req: Request, res: Response) {
   try {
     const reservation_id = parseInt(req.params.id);
-    const librarian_id = (req as any).user.user_id;
+    const librarian_id = (req as any).user.userId;  // JWT has userId
     const { expiry_days } = req.body;
     
     if (isNaN(reservation_id)) {
@@ -133,7 +133,7 @@ export async function approveReservation(req: Request, res: Response) {
 export async function rejectReservation(req: Request, res: Response) {
   try {
     const reservation_id = parseInt(req.params.id);
-    const librarian_id = (req as any).user.user_id;
+    const librarian_id = (req as any).user.userId;  // JWT has userId
     const { rejection_reason } = req.body;
     
     if (isNaN(reservation_id)) {
