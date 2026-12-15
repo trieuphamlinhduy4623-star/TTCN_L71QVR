@@ -161,20 +161,74 @@ export async function payFine(req: Request, res: Response) {
     const loan_id = parseInt(req.params.id);
     const librarian_id = (req as any).user.userId;
     
+    console.log(`\n📥 Request thu phí: loan_id=${loan_id}, librarian_id=${librarian_id}`);
+    
     if (isNaN(loan_id)) {
+      console.log('❌ ID không hợp lệ');
       return res.status(400).json({ error: 'ID phiếu mượn không hợp lệ' });
     }
     
     const result = await loanService.payFine(loan_id, librarian_id);
     
     if (result.error) {
+      console.log('❌ Lỗi từ service:', result.error);
       return res.status(400).json({ error: result.error });
     }
     
+    console.log('✅ Trả response thành công:', result);
     return res.json(result);
     
   } catch (error: any) {
-    console.error('Error paying fine:', error);
+    console.error('❌ LỖI TRONG CONTROLLER:', error.message);
+    console.error('Stack:', error.stack);
     return res.status(500).json({ error: 'Lỗi server khi thanh toán phí phạt' });
+  }
+}
+
+// ============================================
+// POST /api/loans/:id/report-damage - Báo cáo sách hỏng/mất
+// ============================================
+export async function reportDamage(req: Request, res: Response) {
+  try {
+    const loan_id = parseInt(req.params.id);
+    const librarian_id = (req as any).user.userId;
+    const { condition, damage_note } = req.body;
+    
+    console.log(`\n📥 [REPORT DAMAGE] Request nhận được:`);
+    console.log(`   loan_id: ${loan_id}`);
+    console.log(`   librarian_id: ${librarian_id}`);
+    console.log(`   condition: ${condition}`);
+    console.log(`   damage_note: ${damage_note}`);
+    
+    if (isNaN(loan_id)) {
+      console.log('❌ [REPORT DAMAGE] ID không hợp lệ');
+      return res.status(400).json({ error: 'ID phiếu mượn không hợp lệ' });
+    }
+    
+    if (!condition || !['damaged', 'lost'].includes(condition)) {
+      console.log('❌ [REPORT DAMAGE] Condition không hợp lệ:', condition);
+      return res.status(400).json({ error: 'Condition phải là "damaged" hoặc "lost"' });
+    }
+    
+    console.log('✅ [REPORT DAMAGE] Validation OK, gọi service...\n');
+    
+    const result = await loanService.reportDamagedOrLost(
+      loan_id,
+      librarian_id,
+      condition,
+      damage_note
+    );
+    
+    if (result.error) {
+      console.log('❌ [REPORT DAMAGE] Service trả về lỗi:', result.error);
+      return res.status(400).json({ error: result.error });
+    }
+    
+    console.log('✅ [REPORT DAMAGE] Thành công, trả response:', result);
+    return res.json(result);
+    
+  } catch (error: any) {
+    console.error('Error reporting damage:', error);
+    return res.status(500).json({ error: 'Lỗi server khi báo cáo sách hỏng/mất' });
   }
 }

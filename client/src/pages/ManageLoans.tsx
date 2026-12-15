@@ -1,4 +1,8 @@
 import { useState, useEffect } from 'react';
+import Button from '../components/Button';
+import Modal from '../components/Modal';
+import { useToast } from '../hooks/useToast';
+import './ManageLoans.css';
 
 interface ManageLoansProps {
   token: string;
@@ -30,12 +34,13 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-  const [error, setError] = useState('');
+  const { showToast } = useToast();
 
   // Modal states
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [showDirectLoanModal, setShowDirectLoanModal] = useState(false);
+  const [showDamageModal, setShowDamageModal] = useState(false);
+  const [showPayFineModal, setShowPayFineModal] = useState(false);
   const [selectedLoan, setSelectedLoan] = useState<Loan | null>(null);
 
   // Direct loan form
@@ -43,6 +48,12 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
     user_email: '',
     book_id: '',
     notes: ''
+  });
+
+  // Damage report form
+  const [damageForm, setDamageForm] = useState({
+    condition: 'damaged' as 'damaged' | 'lost',
+    damage_note: ''
   });
 
   useEffect(() => {
@@ -69,7 +80,7 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
       const data = await response.json();
       setLoans(data);
     } catch (err: any) {
-      setError(err.message);
+      showToast(err.message || 'Không thể tải danh sách phiếu mượn', 'error');
     } finally {
       setLoading(false);
     }
@@ -94,22 +105,26 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
         throw new Error(data.error || 'Không thể trả sách');
       }
 
-      setSuccessMessage(data.message);
-      setTimeout(() => setSuccessMessage(''), 5000);
+      showToast(data.message || 'Trả sách thành công', 'success');
       setShowReturnModal(false);
       setSelectedLoan(null);
       fetchLoans();
     } catch (err: any) {
-      alert('Lỗi: ' + err.message);
+      showToast('Lỗi: ' + err.message, 'error');
     }
   };
 
   // Thanh toán phí phạt
   const handlePayFine = async (loanId: number) => {
-    if (!confirm('Xác nhận đã thu phí phạt?')) return;
+    setSelectedLoan(loans.find(l => l.loan_id === loanId) || null);
+    setShowPayFineModal(true);
+  };
+
+  const confirmPayFine = async () => {
+    if (!selectedLoan) return;
 
     try {
-      const response = await fetch(`http://localhost:5000/api/loans/${loanId}/pay-fine`, {
+      const response = await fetch(`http://localhost:5000/api/loans/${selectedLoan.loan_id}/pay-fine`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -123,11 +138,12 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
         throw new Error(data.error || 'Không thể cập nhật');
       }
 
-      setSuccessMessage(data.message);
-      setTimeout(() => setSuccessMessage(''), 5000);
+      showToast(data.message || 'Thu phí thành công', 'success');
+      setShowPayFineModal(false);
+      setSelectedLoan(null);
       fetchLoans();
     } catch (err: any) {
-      alert('Lỗi: ' + err.message);
+      showToast('Lỗi: ' + err.message, 'error');
     }
   };
 
@@ -174,13 +190,43 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
         throw new Error(data.error || 'Không thể cho mượn');
       }
 
-      setSuccessMessage(data.message);
-      setTimeout(() => setSuccessMessage(''), 5000);
+      showToast(data.message || 'Cho mượn thành công', 'success');
       setShowDirectLoanModal(false);
       setDirectLoanForm({ user_email: '', book_id: '', notes: '' });
       fetchLoans();
     } catch (err: any) {
-      alert('Lỗi: ' + err.message);
+      showToast('Lỗi: ' + err.message, 'error');
+    }
+  };
+
+  // Báo cáo sách hỏng/mất
+  const handleReportDamage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedLoan) return;
+
+    try {
+      const response = await fetch(`http://localhost:5000/api/loans/${selectedLoan.loan_id}/report-damage`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(damageForm)
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Không thể báo cáo');
+      }
+
+      showToast(data.message || 'Báo cáo thành công', 'success');
+      setShowDamageModal(false);
+      setDamageForm({ condition: 'damaged', damage_note: '' });
+      setSelectedLoan(null);
+      fetchLoans();
+    } catch (err: any) {
+      showToast('Lỗi: ' + err.message, 'error');
     }
   };
 
@@ -210,63 +256,86 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
 
   return (
     <div className="manage-loans-container">
+      {/* Header */}
       <div className="header">
         <h2>📋 Quản Lý Mượn Sách</h2>
-        <button className="btn btn-success" onClick={() => setShowDirectLoanModal(true)}>
+        <Button variant="primary" onClick={() => setShowDirectLoanModal(true)}>
           + Cho mượn trực tiếp tại quầy
-        </button>
+        </Button>
       </div>
 
-      {successMessage && <div className="success-message">{successMessage}</div>}
-      {error && <div className="error-message">{error}</div>}
+      {/* Stats + Filters Card */}
+      <div className="content-card">
+        {/* Thống kê */}
+        <div className="stats-grid">
+          <div className="stat-card">
+            <div className="stat-value">{stats.total}</div>
+            <div className="stat-label">Tổng phiếu</div>
+          </div>
+          <div className="stat-card primary">
+            <div className="stat-value">{stats.borrowing}</div>
+            <div className="stat-label">📖 Đang mượn</div>
+          </div>
+          <div className="stat-card danger">
+            <div className="stat-value">{stats.overdue}</div>
+            <div className="stat-label">⚠️ Quá hạn</div>
+          </div>
+          <div className="stat-card success">
+            <div className="stat-value">{stats.returned}</div>
+            <div className="stat-label">✅ Đã trả</div>
+          </div>
+          <div className="stat-card warning">
+            <div className="stat-value">{stats.unpaidFines}</div>
+            <div className="stat-label">💰 Chưa thanh toán</div>
+          </div>
+        </div>
 
-      {/* Thống kê */}
-      <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-value">{stats.total}</div>
-          <div className="stat-label">Tổng phiếu mượn</div>
+        {/* Filters */}
+        <div className="filters">
+        <div className="status-tabs">
+          <button 
+            className={`status-tab ${filterStatus === 'all' ? 'active' : ''}`}
+            onClick={() => { setFilterStatus('all'); fetchLoans(); }}
+          >
+            <span className="tab-icon">📋</span>
+            <span className="tab-text">Tất cả ({stats.total})</span>
+          </button>
+          <button 
+            className={`status-tab primary ${filterStatus === 'dang_muon' ? 'active' : ''}`}
+            onClick={() => { setFilterStatus('dang_muon'); fetchLoans(); }}
+          >
+            <span className="tab-icon">📖</span>
+            <span className="tab-text">Đang mượn ({stats.borrowing})</span>
+          </button>
+          <button 
+            className={`status-tab danger ${filterStatus === 'qua_han' ? 'active' : ''}`}
+            onClick={() => { setFilterStatus('qua_han'); fetchLoans(); }}
+          >
+            <span className="tab-icon">⚠️</span>
+            <span className="tab-text">Quá hạn ({stats.overdue})</span>
+          </button>
+          <button 
+            className={`status-tab success ${filterStatus === 'da_tra' ? 'active' : ''}`}
+            onClick={() => { setFilterStatus('da_tra'); fetchLoans(); }}
+          >
+            <span className="tab-icon">✅</span>
+            <span className="tab-text">Đã trả ({stats.returned})</span>
+          </button>
         </div>
-        <div className="stat-card">
-          <div className="stat-value">{stats.borrowing}</div>
-          <div className="stat-label">Đang mượn</div>
-        </div>
-        <div className="stat-card overdue">
-          <div className="stat-value">{stats.overdue}</div>
-          <div className="stat-label">Quá hạn</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-value">{stats.returned}</div>
-          <div className="stat-label">Đã trả</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-value">{stats.totalFines.toLocaleString('vi-VN')} ₫</div>
-          <div className="stat-label">Tổng phí phạt</div>
-        </div>
-        <div className="stat-card warning">
-          <div className="stat-value">{stats.unpaidFines}</div>
-          <div className="stat-label">Chưa thanh toán</div>
-        </div>
-      </div>
 
-      {/* Filters */}
-      <div className="filters">
         <input
           type="text"
-          placeholder="🔍 Tìm theo tên sách, tên độc giả, email..."
+          placeholder="🔍 Tìm theo tên sách, tên độc giả..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="search-input"
         />
 
-        <select value={filterStatus} onChange={(e) => { setFilterStatus(e.target.value); fetchLoans(); }} className="filter-select">
-          <option value="all">Tất cả</option>
-          <option value="dang_muon">Đang mượn</option>
-          <option value="qua_han">Quá hạn</option>
-          <option value="da_tra">Đã trả</option>
-        </select>
-
-        <button className="btn btn-secondary" onClick={fetchLoans}>🔄 Làm mới</button>
+        <Button variant="secondary" onClick={fetchLoans}>
+          🔄 Làm mới
+        </Button>
       </div>
+    </div>
 
       {/* Table */}
       <div className="table-container">
@@ -337,20 +406,35 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
                     <td>
                       <div className="action-buttons">
                         {!loan.return_date && (
-                          <button
-                            className="btn-action btn-return"
-                            onClick={() => { setSelectedLoan(loan); setShowReturnModal(true); }}
-                          >
-                            Trả sách
-                          </button>
+                          <>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => { setSelectedLoan(loan); setShowReturnModal(true); }}
+                            >
+                              Trả sách
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => { 
+                                setSelectedLoan(loan); 
+                                setDamageForm({ condition: 'damaged', damage_note: '' });
+                                setShowDamageModal(true); 
+                              }}
+                            >
+                              Báo cáo hỏng/mất
+                            </Button>
+                          </>
                         )}
                         {loan.fine_amount > 0 && !loan.fine_paid && (
-                          <button
-                            className="btn-action btn-pay"
+                          <Button
+                            size="sm"
+                            variant="primary"
                             onClick={() => handlePayFine(loan.loan_id)}
                           >
                             Thu phí
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </td>
@@ -363,13 +447,13 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
       </div>
 
       {/* Modal: Trả sách */}
-      {showReturnModal && selectedLoan && (
-        <div className="modal-overlay" onClick={() => setShowReturnModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>📥 Xác nhận trả sách</h3>
-              <button className="close-btn" onClick={() => setShowReturnModal(false)}>✕</button>
-            </div>
+      <Modal
+        isOpen={showReturnModal}
+        onClose={() => setShowReturnModal(false)}
+        title="📥 Xác nhận trả sách"
+      >
+        {selectedLoan && (
+          <>
             <div className="modal-body">
               <p><strong>Độc giả:</strong> {selectedLoan.full_name}</p>
               <p><strong>Sách:</strong> {selectedLoan.title}</p>
@@ -382,414 +466,176 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
               </div>
             </div>
             <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setShowReturnModal(false)}>Hủy</button>
-              <button className="btn btn-primary" onClick={handleReturnBook}>Xác nhận trả sách</button>
+              <Button variant="secondary" onClick={() => setShowReturnModal(false)}>
+                Hủy
+              </Button>
+              <Button variant="primary" onClick={handleReturnBook}>
+                Xác nhận trả sách
+              </Button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
 
       {/* Modal: Cho mượn trực tiếp */}
-      {showDirectLoanModal && (
-        <div className="modal-overlay" onClick={() => setShowDirectLoanModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <form onSubmit={handleDirectLoan}>
-              <div className="modal-header">
-                <h3>📚 Cho mượn trực tiếp tại quầy</h3>
-                <button type="button" className="close-btn" onClick={() => setShowDirectLoanModal(false)}>✕</button>
-              </div>
-              <div className="modal-body">
-                <div className="form-group">
-                  <label>Email độc giả: *</label>
-                  <input
-                    type="email"
-                    value={directLoanForm.user_email}
-                    onChange={(e) => setDirectLoanForm({ ...directLoanForm, user_email: e.target.value })}
-                    placeholder="reader@example.com"
-                    required
-                  />
-                </div>
+      <Modal
+        isOpen={showDirectLoanModal}
+        onClose={() => setShowDirectLoanModal(false)}
+        title="📚 Cho mượn trực tiếp tại quầy"
+      >
+        <form onSubmit={handleDirectLoan}>
+          <div className="modal-body">
+            <div className="form-group">
+              <label>Email độc giả: *</label>
+              <input
+                type="email"
+                value={directLoanForm.user_email}
+                onChange={(e) => setDirectLoanForm({ ...directLoanForm, user_email: e.target.value })}
+                placeholder="reader@example.com"
+                required
+              />
+            </div>
 
-                <div className="form-group">
-                  <label>ID Sách: *</label>
-                  <input
-                    type="number"
-                    value={directLoanForm.book_id}
-                    onChange={(e) => setDirectLoanForm({ ...directLoanForm, book_id: e.target.value })}
-                    placeholder="1"
-                    required
-                  />
-                </div>
+            <div className="form-group">
+              <label>ID Sách: *</label>
+              <input
+                type="number"
+                value={directLoanForm.book_id}
+                onChange={(e) => setDirectLoanForm({ ...directLoanForm, book_id: e.target.value })}
+                placeholder="1"
+                required
+              />
+            </div>
 
-                <div className="form-group">
-                  <label>Ghi chú:</label>
-                  <textarea
-                    value={directLoanForm.notes}
-                    onChange={(e) => setDirectLoanForm({ ...directLoanForm, notes: e.target.value })}
-                    placeholder="Ghi chú thêm..."
-                    rows={3}
-                  />
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowDirectLoanModal(false)}>Hủy</button>
-                <button type="submit" className="btn btn-success">Cho mượn</button>
-              </div>
-            </form>
+            <div className="form-group">
+              <label>Ghi chú:</label>
+              <textarea
+                value={directLoanForm.notes}
+                onChange={(e) => setDirectLoanForm({ ...directLoanForm, notes: e.target.value })}
+                placeholder="Ghi chú thêm..."
+                rows={3}
+              />
+            </div>
           </div>
-        </div>
-      )}
+          <div className="modal-footer">
+            <Button type="button" variant="secondary" onClick={() => setShowDirectLoanModal(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" variant="primary">
+              Cho mượn
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
-      <style>{`
-        .manage-loans-container {
-          padding: 20px;
-        }
+      {/* Modal: Báo cáo sách hỏng/mất */}
+      <Modal
+        isOpen={showDamageModal}
+        onClose={() => setShowDamageModal(false)}
+        title="⚠️ Báo cáo sách hỏng/mất"
+      >
+        {selectedLoan && (
+          <form onSubmit={handleReportDamage}>
+            <div className="modal-body">
+              <div className="info-box">
+                <p><strong>Độc giả:</strong> {selectedLoan.full_name}</p>
+                <p><strong>Sách:</strong> {selectedLoan.title}</p>
+                <p><strong>Ngày mượn:</strong> {new Date(selectedLoan.loan_date).toLocaleDateString('vi-VN')}</p>
+              </div>
 
-        .header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 20px;
-        }
+              <div className="form-group">
+                <label>Tình trạng: *</label>
+                <select
+                  value={damageForm.condition}
+                  onChange={(e) => setDamageForm({ ...damageForm, condition: e.target.value as 'damaged' | 'lost' })}
+                  className="select-condition"
+                  required
+                >
+                  <option value="damaged">🔧 Sách hỏng (phạt 50% giá sách)</option>
+                  <option value="lost">❌ Sách mất (phạt 100% giá sách)</option>
+                </select>
+              </div>
 
-        .header h2 {
-          margin: 0;
-          color: #2c3e50;
-        }
+              <div className="form-group">
+                <label>Mô tả chi tiết: *</label>
+                <textarea
+                  value={damageForm.damage_note}
+                  onChange={(e) => setDamageForm({ ...damageForm, damage_note: e.target.value })}
+                  placeholder={damageForm.condition === 'damaged' 
+                    ? "Ví dụ: Rách bìa, ướt trang 15-20, bẩn nhiều trang..." 
+                    : "Ví dụ: Độc giả báo mất sách khi về nhà, không tìm thấy..."}
+                  rows={4}
+                  required
+                />
+              </div>
 
-        .stats-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-          gap: 15px;
-          margin-bottom: 20px;
-        }
+              <div className="damage-warning-box">
+                {damageForm.condition === 'damaged' ? (
+                  <>
+                    <strong>🔧 Sách hỏng:</strong>
+                    <ul>
+                      <li>Phạt 50% giá sách (mặc định)</li>
+                      <li>Sách được trả lại kho (cần kiểm tra/sửa chữa)</li>
+                      <li>Độc giả cần thanh toán phí phạt</li>
+                    </ul>
+                  </>
+                ) : (
+                  <>
+                    <strong>❌ Sách mất:</strong>
+                    <ul>
+                      <li>Phạt 100% giá sách (bồi thường)</li>
+                      <li>Giảm tổng số sách trong hệ thống</li>
+                      <li>Độc giả phải thanh toán đầy đủ trước khi mượn tiếp</li>
+                    </ul>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="modal-footer">
+              <Button type="button" variant="secondary" onClick={() => setShowDamageModal(false)}>
+                Hủy
+              </Button>
+              <Button type="submit" variant="danger">
+                Xác nhận báo cáo
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
-        .stat-card {
-          background: white;
-          padding: 20px;
-          border-radius: 8px;
-          box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-          text-align: center;
-        }
+      {/* Modal: Xác nhận thu phí */}
+      <Modal
+        isOpen={showPayFineModal}
+        onClose={() => setShowPayFineModal(false)}
+        title="💰 Xác nhận thu phí phạt"
+      >
+        {selectedLoan && (
+          <>
+            <div className="modal-body">
+              <p><strong>Độc giả:</strong> {selectedLoan.full_name}</p>
+              <p><strong>Sách:</strong> {selectedLoan.title}</p>
+              <p><strong>Số tiền phạt:</strong> <span className="fine-amount">{selectedLoan.fine_amount.toLocaleString('vi-VN')} ₫</span></p>
+              
+              <div className="warning-box">
+                ⚠️ Sau khi xác nhận, hệ thống sẽ đánh dấu đã thu phí và tự động đóng phiếu mượn.
+              </div>
+            </div>
+            <div className="modal-footer">
+              <Button variant="secondary" onClick={() => setShowPayFineModal(false)}>
+                Hủy
+              </Button>
+              <Button variant="primary" onClick={confirmPayFine}>
+                Xác nhận đã thu
+              </Button>
+            </div>
+          </>
+        )}
+      </Modal>
 
-        .stat-card.overdue {
-          border-left: 4px solid #e74c3c;
-        }
-
-        .stat-card.warning {
-          border-left: 4px solid #f39c12;
-        }
-
-        .stat-value {
-          font-size: 28px;
-          font-weight: bold;
-          color: #2c3e50;
-          margin-bottom: 5px;
-        }
-
-        .stat-label {
-          font-size: 13px;
-          color: #7f8c8d;
-        }
-
-        .filters {
-          display: flex;
-          gap: 10px;
-          margin-bottom: 20px;
-        }
-
-        .search-input {
-          flex: 1;
-          padding: 10px 15px;
-          border: 1px solid #ddd;
-          border-radius: 5px;
-          font-size: 14px;
-        }
-
-        .filter-select {
-          padding: 10px 15px;
-          border: 1px solid #ddd;
-          border-radius: 5px;
-          font-size: 14px;
-          min-width: 150px;
-        }
-
-        .table-container {
-          background: white;
-          border-radius: 8px;
-          box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-          overflow-x: auto;
-        }
-
-        .loans-table {
-          width: 100%;
-          border-collapse: collapse;
-        }
-
-        .loans-table th,
-        .loans-table td {
-          padding: 12px;
-          text-align: left;
-          border-bottom: 1px solid #ddd;
-        }
-
-        .loans-table th {
-          background: #34495e;
-          color: white;
-          font-weight: bold;
-          position: sticky;
-          top: 0;
-        }
-
-        .loans-table tr:hover {
-          background: #f8f9fa;
-        }
-
-        .overdue-row {
-          background: #fff5f5;
-        }
-
-        .text-small {
-          font-size: 12px;
-          color: #7f8c8d;
-        }
-
-        .badge {
-          padding: 4px 8px;
-          border-radius: 4px;
-          font-size: 11px;
-          font-weight: bold;
-          display: inline-block;
-        }
-
-        .badge-primary {
-          background: #3498db;
-          color: white;
-        }
-
-        .badge-success {
-          background: #27ae60;
-          color: white;
-        }
-
-        .badge-danger {
-          background: #e74c3c;
-          color: white;
-        }
-
-        .badge-success-small,
-        .badge-danger-small {
-          padding: 2px 6px;
-          font-size: 10px;
-        }
-
-        .badge-success-small {
-          background: #27ae60;
-          color: white;
-        }
-
-        .badge-danger-small {
-          background: #e74c3c;
-          color: white;
-        }
-
-        .fine-amount {
-          font-weight: bold;
-          color: #e74c3c;
-          margin-bottom: 4px;
-        }
-
-        .action-buttons {
-          display: flex;
-          flex-direction: column;
-          gap: 5px;
-        }
-
-        .btn-action {
-          padding: 6px 12px;
-          border: none;
-          border-radius: 4px;
-          font-size: 12px;
-          cursor: pointer;
-          font-weight: bold;
-          transition: all 0.2s;
-        }
-
-        .btn-return {
-          background: #3498db;
-          color: white;
-        }
-
-        .btn-return:hover {
-          background: #2980b9;
-        }
-
-        .btn-pay {
-          background: #27ae60;
-          color: white;
-        }
-
-        .btn-pay:hover {
-          background: #229954;
-        }
-
-        .btn {
-          padding: 10px 20px;
-          border: none;
-          border-radius: 5px;
-          cursor: pointer;
-          font-size: 14px;
-          font-weight: bold;
-          transition: all 0.2s;
-        }
-
-        .btn-success {
-          background: #27ae60;
-          color: white;
-        }
-
-        .btn-success:hover {
-          background: #229954;
-        }
-
-        .btn-primary {
-          background: #3498db;
-          color: white;
-        }
-
-        .btn-primary:hover {
-          background: #2980b9;
-        }
-
-        .btn-secondary {
-          background: #95a5a6;
-          color: white;
-        }
-
-        .btn-secondary:hover {
-          background: #7f8c8d;
-        }
-
-        /* Modal */
-        .modal-overlay {
-          position: fixed;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          background: rgba(0,0,0,0.5);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          z-index: 1000;
-        }
-
-        .modal {
-          background: white;
-          border-radius: 8px;
-          width: 90%;
-          max-width: 500px;
-          max-height: 90vh;
-          overflow-y: auto;
-        }
-
-        .modal-header {
-          padding: 20px;
-          border-bottom: 1px solid #ddd;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-        }
-
-        .modal-header h3 {
-          margin: 0;
-        }
-
-        .close-btn {
-          background: none;
-          border: none;
-          font-size: 24px;
-          cursor: pointer;
-          color: #7f8c8d;
-        }
-
-        .close-btn:hover {
-          color: #2c3e50;
-        }
-
-        .modal-body {
-          padding: 20px;
-        }
-
-        .modal-body p {
-          margin: 10px 0;
-        }
-
-        .warning-box {
-          background: #fff3cd;
-          border: 1px solid #ffc107;
-          padding: 10px;
-          border-radius: 4px;
-          margin-top: 15px;
-          color: #856404;
-        }
-
-        .modal-footer {
-          padding: 20px;
-          border-top: 1px solid #ddd;
-          display: flex;
-          justify-content: flex-end;
-          gap: 10px;
-        }
-
-        .form-group {
-          margin-bottom: 15px;
-        }
-
-        .form-group label {
-          display: block;
-          margin-bottom: 5px;
-          font-weight: bold;
-          color: #2c3e50;
-        }
-
-        .form-group input,
-        .form-group textarea {
-          width: 100%;
-          padding: 10px;
-          border: 1px solid #ddd;
-          border-radius: 5px;
-          font-size: 14px;
-          box-sizing: border-box;
-        }
-
-        .success-message {
-          background: #d4edda;
-          color: #155724;
-          padding: 12px;
-          border-radius: 5px;
-          margin-bottom: 20px;
-          border: 1px solid #c3e6cb;
-        }
-
-        .error-message {
-          background: #f8d7da;
-          color: #721c24;
-          padding: 12px;
-          border-radius: 5px;
-          margin-bottom: 20px;
-          border: 1px solid #f5c6cb;
-        }
-
-        .loading {
-          text-align: center;
-          padding: 40px;
-          font-size: 18px;
-          color: #7f8c8d;
-        }
-      `}</style>
+      
     </div>
   );
 }
 
 export default ManageLoans;
+

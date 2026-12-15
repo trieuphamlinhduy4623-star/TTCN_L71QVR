@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import './Inventory.css';
 
 interface InventoryStats {
   total_books: number;
@@ -167,7 +168,7 @@ function Inventory({ token, userRole }: InventoryProps) {
       {stats && (
         <div className="stats-grid">
           <div className="stat-card">
-            <div className="stat-icon" style={{ background: '#dbeafe' }}>📚</div>
+            <div className="stat-icon books">📚</div>
             <div className="stat-content">
               <div className="stat-label">Tổng đầu sách</div>
               <div className="stat-value">{stats.total_books}</div>
@@ -175,7 +176,7 @@ function Inventory({ token, userRole }: InventoryProps) {
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon" style={{ background: '#dcfce7' }}>📖</div>
+            <div className="stat-icon total">📖</div>
             <div className="stat-content">
               <div className="stat-label">Tổng số sách</div>
               <div className="stat-value">{stats.total_quantity}</div>
@@ -183,34 +184,34 @@ function Inventory({ token, userRole }: InventoryProps) {
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon" style={{ background: '#d1fae5' }}>✅</div>
+            <div className="stat-icon available">✅</div>
             <div className="stat-content">
               <div className="stat-label">Có sẵn</div>
-              <div className="stat-value" style={{ color: '#10b981' }}>{stats.available_quantity}</div>
+              <div className="stat-value available">{stats.available_quantity}</div>
             </div>
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon" style={{ background: '#fef3c7' }}>📤</div>
+            <div className="stat-icon borrowed">📤</div>
             <div className="stat-content">
               <div className="stat-label">Đang mượn</div>
-              <div className="stat-value" style={{ color: '#f59e0b' }}>{stats.borrowed_quantity}</div>
+              <div className="stat-value borrowed">{stats.borrowed_quantity}</div>
             </div>
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon" style={{ background: '#fee2e2' }}>⚠️</div>
+            <div className="stat-icon warning">⚠️</div>
             <div className="stat-content">
               <div className="stat-label">Sắp hết</div>
-              <div className="stat-value" style={{ color: '#ef4444' }}>{stats.low_stock_books}</div>
+              <div className="stat-value warning">{stats.low_stock_books}</div>
             </div>
           </div>
         </div>
       )}
 
       {/* Danh sách tồn kho */}
-      <div className="data-table" style={{ marginTop: '30px' }}>
-        <h3 style={{ marginBottom: '15px' }}>Danh Sách Tồn Kho</h3>
+      <div className="data-table inventory-table-section">
+        <h3 className="inventory-table-title">Danh Sách Tồn Kho</h3>
         
         {loading && <div className="loading">Đang tải...</div>}
         
@@ -219,50 +220,47 @@ function Inventory({ token, userRole }: InventoryProps) {
         )}
 
         {!loading && inventory.length > 0 && (
-          <table>
+          <table className="inventory-table">
             <thead>
               <tr>
-                <th style={{ width: '60px' }}>ID</th>
+                <th className="col-id">ID</th>
                 <th>Tên Sách</th>
                 <th>Thể Loại</th>
-                <th style={{ width: '100px' }}>Tổng SL</th>
-                <th style={{ width: '100px' }}>Có Sẵn</th>
-                <th style={{ width: '100px' }}>Đang Mượn</th>
-                <th style={{ width: '120px' }}>Trạng Thái</th>
-                <th style={{ width: '150px' }}>Thao Tác</th>
+                <th className="col-quantity">Tổng SL</th>
+                <th className="col-quantity">Có Sẵn</th>
+                <th className="col-quantity">Đang Mượn</th>
+                <th className="col-status">Trạng Thái</th>
+                <th className="col-actions">Thao Tác</th>
               </tr>
             </thead>
             <tbody>
               {inventory.map((item) => (
-                <tr key={item.book_id} style={{ 
-                  background: item.stock_status === 'low' ? '#fef3c7' : 
-                              item.stock_status === 'out' ? '#fee2e2' : 'transparent'
-                }}>
+                <tr 
+                  key={item.book_id} 
+                  className={
+                    item.stock_status === 'low' ? 'stock-low' : 
+                    item.stock_status === 'out' ? 'stock-out' : ''
+                  }
+                >
                   <td>{item.book_id}</td>
                   <td><strong>{item.title}</strong></td>
-                  <td>{item.category_name || <em style={{ color: '#999' }}>N/A</em>}</td>
+                  <td>{item.category_name || <em className="na-text">N/A</em>}</td>
                   <td><strong>{item.quantity}</strong></td>
-                  <td style={{ color: getStatusColor(item.stock_status) }}>
-                    <strong>{item.available_quantity}</strong>
+                  <td>
+                    <strong className={`stat-value ${item.stock_status}`}>
+                      {item.available_quantity}
+                    </strong>
                   </td>
                   <td>{item.borrowed_quantity}</td>
                   <td>
-                    <span style={{ 
-                      padding: '4px 12px',
-                      borderRadius: '12px',
-                      fontSize: '13px',
-                      fontWeight: '600',
-                      background: getStatusColor(item.stock_status) + '20',
-                      color: getStatusColor(item.stock_status)
-                    }}>
+                    <span className={`status-badge ${item.stock_status}`}>
                       {getStatusText(item.stock_status)}
                     </span>
                   </td>
                   <td className="actions">
                     {canModify && (
                       <button 
-                        className="btn-action" 
-                        style={{ background: '#10b981', color: 'white' }}
+                        className="btn-action btn-add-stock"
                         onClick={() => openAddModal(item.book_id)}
                       >
                         + Nhập Kho
@@ -281,7 +279,7 @@ function Inventory({ token, userRole }: InventoryProps) {
         <div className="modal-overlay" onClick={closeAddModal}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <h3>Nhập Thêm Sách</h3>
-            <div className="form-group" style={{ marginTop: '20px' }}>
+            <div className="form-group modal-form-group">
               <label htmlFor="addQuantity">Số lượng nhập thêm:</label>
               <input
                 type="number"
@@ -293,7 +291,7 @@ function Inventory({ token, userRole }: InventoryProps) {
                 autoFocus
               />
             </div>
-            <div className="form-actions" style={{ marginTop: '20px' }}>
+            <div className="form-actions modal-form-actions">
               <button 
                 className="btn" 
                 onClick={handleAddStock}

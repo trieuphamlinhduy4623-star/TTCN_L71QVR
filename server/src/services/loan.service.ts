@@ -396,6 +396,16 @@ export async function returnBook(loan_id: number, librarian_id: number) {
     
     const loan = loanCheck.rows[0];
     
+    // Kiểm tra nếu sách đã báo hỏng/mất thì không cho trả
+    if (loan.status === 'sach_hong' || loan.status === 'sach_mat') {
+      await client.query('ROLLBACK');
+      return { 
+        error: loan.status === 'sach_hong' 
+          ? 'Sách đã được báo cáo HỎNG. Vui lòng thu phí phạt và đóng phiếu mượn này.'
+          : 'Sách đã được báo cáo MẤT. Vui lòng thu phí bồi thường và đóng phiếu mượn này.'
+      };
+    }
+    
     console.log(`✓ Tìm thấy phiếu mượn #${loan_id}: ${loan.book_title}`);
     
     // ────────────────────────────────────────────────────
@@ -725,28 +735,213 @@ export async function payFine(loan_id: number, librarian_id: number) {
   try {
     await client.query('BEGIN');
     
-    const result = await client.query(
-      `UPDATE book_loans 
-       SET fine_paid = TRUE, updated_at = NOW()
-       WHERE loan_id = $1 AND fine_amount > 0
-       RETURNING loan_id, fine_amount`,
+    console.log(`💰 Bắt đầu thu phí phạt cho phiếu mượn #${loan_id}`);
+    
+    // Lấy thông tin phiếu mượn
+    const loanCheck = await client.query(
+      `SELECT loan_id, fine_amount, status, return_date FROM book_loans WHERE loan_id = $1`,
       [loan_id]
     );
     
-    if (result.rows.length === 0) {
+    if (loanCheck.rows.length === 0) {
       await client.query('ROLLBACK');
-      return { error: 'Không tìm thấy phiếu mượn hoặc không có phí phạt.' };
+      console.log(`❌ Không tìm thấy phiếu mượn #${loan_id}`);
+      return { error: 'Không tìm thấy phiếu mượn.' };
     }
+    
+    const loan = loanCheck.rows[0];
+    console.log(`✓ Tìm thấy phiếu: loan_id=${loan.loan_id}, fine_amount=${loan.fine_amount}, status=${loan.status}`);
+    
+    if (loan.fine_amount <= 0) {
+      await client.query('ROLLBACK');
+      console.log(`❌ Phiếu mượn không có phí phạt`);
+      return { error: 'Phiếu mượn này không có phí phạt.' };
+    }
+    
+    // SAU KHI THU PHÍ PHẠT → TỰ ĐỘNG ĐÓNG PHIẾU (CHUYỂN SANG "ĐÃ TRẢ")
+    console.log(`💵 Thu phí ${loan.fine_amount} VNĐ và đóng phiếu...`);
+    
+    const updateResult = await client.query(
+      `UPDATE book_loans 
+       SET fine_paid = TRUE, 
+           return_date = COALESCE(return_date, NOW()),
+           status = 'da_tra',
+           updated_at = NOW()
+       WHERE loan_id = $1
+       RETURNING loan_id, fine_amount, status`,
+      [loan_id]
+    );
+    
+    console.log(`✓ Cập nhật thành công:`, updateResult.rows[0]);
     
     await client.query('COMMIT');
     
+    console.log(`✅ THU PHÍ THÀNH CÔNG`);
+    
     return {
       success: true,
-      message: `Đã thu phí phạt ${result.rows[0].fine_amount.toLocaleString('vi-VN')} VNĐ`
+      message: `Đã thu phí phạt ${loan.fine_amount.toLocaleString('vi-VN')} VNĐ. Phiếu mượn đã được đóng.`
     };
     
   } catch (error: any) {
     await client.query('ROLLBACK');
+    console.error('❌ LỖI THU PHÍ:', error.message);
+    console.error('Stack:', error.stack);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+// ============================================
+// SERVICE: Báo cáo sách hỏng/mất (Librarian)
+// ============================================
+export async function reportDamagedOrLost(
+  loan_id: number, 
+  librarian_id: number,
+  condition: 'damaged' | 'lost',
+  damage_note?: string
+) {
+  const client = await pool.connect();
+  
+  try {
+    await client.query('BEGIN');
+    
+    console.log(`\n🔍 Báo cáo sách ${condition === 'damaged' ? 'hỏng' : 'mất'}...`);
+    console.log(`Loan ID: ${loan_id}, Condition: ${condition}`);
+    
+    // ────────────────────────────────────────────────────
+    // 1. LẤY THÔNG TIN PHIẾU MƯỢN VÀ SÁCH
+    // ────────────────────────────────────────────────────
+    const loanCheck = await client.query(
+      `SELECT l.*, b.title, b.book_id
+       FROM book_loans l
+       JOIN books b ON l.book_id = b.book_id
+       WHERE l.loan_id = $1 AND l.return_date IS NULL
+       FOR UPDATE`,
+      [loan_id]
+    );
+    
+    if (loanCheck.rows.length === 0) {
+      await client.query('ROLLBACK');
+      console.log('❌ Không tìm thấy phiếu mượn');
+      return { error: 'Không tìm thấy phiếu mượn hoặc sách đã được trả.' };
+    }
+    
+    const loan = loanCheck.rows[0];
+    console.log(`✓ Tìm thấy phiếu mượn #${loan_id}: ${loan.title}`);
+    
+    // ────────────────────────────────────────────────────
+    // 2. TÍNH PHÍ ĐỐN GIẢN
+    // ────────────────────────────────────────────────────
+    const bookPrice = 100000; // 100,000 VNĐ
+    let damageFine = 0;
+    let overdueFine = 0;
+    let overdueDays = 0;
+    
+    // Phí sách hỏng/mất
+    if (condition === 'damaged') {
+      damageFine = 50000; // 50% = 50,000 VNĐ
+    } else {
+      damageFine = 100000; // 100% = 100,000 VNĐ
+    }
+    
+    console.log(`💰 Phí ${condition === 'damaged' ? 'hỏng' : 'mất'}: ${damageFine.toLocaleString('vi-VN')} VNĐ`);
+    
+    // Phí quá hạn (nếu có)
+    try {
+      const dueDate = new Date(loan.due_date);
+      const now = new Date();
+      
+      if (now > dueDate) {
+        overdueDays = Math.ceil((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
+        overdueFine = overdueDays * 5000; // 5,000 VNĐ/ngày
+        console.log(`⚠️ Sách quá hạn ${overdueDays} ngày → Phạt: ${overdueFine.toLocaleString('vi-VN')} VNĐ`);
+      }
+    } catch (err) {
+      console.log('⚠️ Không tính được phí quá hạn, bỏ qua');
+    }
+    
+    const totalFine = damageFine + overdueFine;
+    console.log(`💰 TỔNG PHÍ: ${totalFine.toLocaleString('vi-VN')} VNĐ`);
+    
+    // ────────────────────────────────────────────────────
+    // 3. CẬP NHẬT PHIẾU MƯỢN
+    // ────────────────────────────────────────────────────
+    const newStatus = condition === 'damaged' ? 'sach_hong' : 'sach_mat';
+    
+    let noteText = `[${condition === 'damaged' ? 'SÁCH HỎNG' : 'SÁCH MẤT'}] `;
+    noteText += `Phí ${condition === 'damaged' ? 'hỏng' : 'mất'}: ${damageFine.toLocaleString('vi-VN')} VNĐ`;
+    
+    if (overdueDays > 0) {
+      noteText += ` + Phí quá hạn ${overdueDays} ngày: ${overdueFine.toLocaleString('vi-VN')} VNĐ`;
+    }
+    
+    noteText += `. Tổng: ${totalFine.toLocaleString('vi-VN')} VNĐ. ${damage_note || ''}`;
+    
+    console.log('🔄 Đang cập nhật phiếu mượn...');
+    
+    await client.query(
+      `UPDATE book_loans 
+       SET status = $1,
+           fine_amount = $2,
+           notes = COALESCE(notes || E'\n', '') || $3,
+           updated_at = NOW()
+       WHERE loan_id = $4`,
+      [newStatus, totalFine, noteText, loan_id]
+    );
+    
+    console.log(`✓ Cập nhật phiếu mượn → "${newStatus}"`);
+    
+    // ────────────────────────────────────────────────────
+    // 4. XỬ LÝ TỒN KHO
+    // ────────────────────────────────────────────────────
+    if (condition === 'lost') {
+      console.log('🔄 Giảm tổng số sách...');
+      await client.query(
+        `UPDATE books 
+         SET quantity = GREATEST(quantity - 1, 0)
+         WHERE book_id = $1`,
+        [loan.book_id]
+      );
+      console.log('✓ Đã giảm quantity');
+    } else {
+      console.log('🔄 Trả sách vào kho (sách hỏng)...');
+      await client.query(
+        `UPDATE books 
+         SET available_quantity = available_quantity + 1
+         WHERE book_id = $1`,
+        [loan.book_id]
+      );
+      console.log('✓ Đã tăng available_quantity');
+    }
+    
+    await client.query('COMMIT');
+    
+    console.log('✅ BÁO CÁO THÀNH CÔNG!\n');
+    
+    const message = overdueDays > 0
+      ? `Đã báo cáo sách ${condition === 'damaged' ? 'hỏng' : 'mất'}. Tổng phạt: ${totalFine.toLocaleString('vi-VN')} VNĐ (Phí ${condition === 'damaged' ? 'hỏng' : 'mất'}: ${damageFine.toLocaleString('vi-VN')} + Quá hạn ${overdueDays} ngày: ${overdueFine.toLocaleString('vi-VN')}).`
+      : `Đã báo cáo sách ${condition === 'damaged' ? 'hỏng' : 'mất'}. Phạt ${damageFine.toLocaleString('vi-VN')} VNĐ.`;
+    
+    return {
+      success: true,
+      condition,
+      fine_amount: totalFine,
+      overdue_days: overdueDays,
+      damage_fine: damageFine,
+      overdue_fine: overdueFine,
+      message: message
+    };
+    
+  } catch (error: any) {
+    await client.query('ROLLBACK');
+    console.error('\n❌ LỖI BÁO CÁO SÁCH HỎNG/MẤT:');
+    console.error('Loan ID:', loan_id);
+    console.error('Condition:', condition);
+    console.error('Error message:', error.message);
+    console.error('Error stack:', error.stack);
+    console.error('');
     throw error;
   } finally {
     client.release();

@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
+import ToastContainer from './components/ToastContainer';
+import { ToastProvider } from './hooks/useToast';
+import './design-system.css';
 import './App.css';
 
 type Page = 'login' | 'register' | 'dashboard';
@@ -41,22 +44,25 @@ function App() {
   };
 
   return (
-    <div className="container">
-      {currentPage === 'login' ? (
-        <Login 
-          onSwitchToRegister={() => setCurrentPage('register')}
-          onLoginSuccess={handleLoginSuccess}
-        />
-      ) : currentPage === 'register' ? (
-        <Register onSwitchToLogin={() => setCurrentPage('login')} />
-      ) : (
-        <Dashboard 
-          token={token} 
-          userInfo={userInfo}
-          onLogout={handleLogout}
-        />
-      )}
-    </div>
+    <ToastProvider>
+      <div className="container">
+        {currentPage === 'login' ? (
+          <Login 
+            onSwitchToRegister={() => setCurrentPage('register')}
+            onLoginSuccess={handleLoginSuccess}
+          />
+        ) : currentPage === 'register' ? (
+          <Register onSwitchToLogin={() => setCurrentPage('login')} />
+        ) : (
+          <Dashboard 
+            token={token} 
+            userInfo={userInfo}
+            onLogout={handleLogout}
+          />
+        )}
+      </div>
+      <ToastContainer />
+    </ToastProvider>
   );
 }
 

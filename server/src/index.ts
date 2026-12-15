@@ -164,6 +164,7 @@ app.listen(port, () => {
   console.log('   - POST   /api/loans/:id/return (librarian, admin)');
   console.log('   - GET    /api/loans (librarian, admin)');
   console.log('   - POST   /api/loans/:id/pay-fine (librarian, admin)');
+  console.log('   - POST   /api/loans/:id/report-damage (librarian, admin)');
   console.log('   STATISTICS:');
   console.log('   - GET    /api/statistics/overview (admin)');
 });

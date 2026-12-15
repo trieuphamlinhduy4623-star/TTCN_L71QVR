@@ -1,0 +1,118 @@
+/* Inventory Page Styles */
+
+/* Stats Icons */
+.stat-icon.books {
+  background: #dbeafe;
+}
+
+.stat-icon.total {
+  background: #dcfce7;
+}
+
+.stat-icon.available {
+  background: #d1fae5;
+}
+
+.stat-icon.borrowed {
+  background: #fef3c7;
+}
+
+.stat-icon.warning {
+  background: #fee2e2;
+}
+
+/* Stat Values Colors */
+.stat-value.available {
+  color: #10b981;
+}
+
+.stat-value.borrowed {
+  color: #f59e0b;
+}
+
+.stat-value.warning {
+  color: #ef4444;
+}
+
+/* Data Table Section */
+.inventory-table-section {
+  margin-top: 30px;
+}
+
+.inventory-table-title {
+  margin-bottom: 15px;
+}
+
+/* Table Column Widths */
+.inventory-table th.col-id {
+  width: 60px;
+}
+
+.inventory-table th.col-quantity {
+  width: 100px;
+}
+
+.inventory-table th.col-status {
+  width: 120px;
+}
+
+.inventory-table th.col-actions {
+  width: 150px;
+}
+
+/* Row Background Colors by Stock Status */
+.inventory-table tr.stock-low {
+  background: #fef3c7;
+}
+
+.inventory-table tr.stock-out {
+  background: #fee2e2;
+}
+
+/* NA Text */
+.na-text {
+  color: #999;
+  font-style: italic;
+}
+
+/* Status Badge Colors */
+.status-badge {
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.status-badge.available {
+  background: rgba(16, 185, 129, 0.2);
+  color: #10b981;
+}
+
+.status-badge.low {
+  background: rgba(245, 158, 11, 0.2);
+  color: #f59e0b;
+}
+
+.status-badge.out {
+  background: rgba(239, 68, 68, 0.2);
+  color: #ef4444;
+}
+
+/* Add Stock Button */
+.btn-add-stock {
+  background: #10b981;
+  color: white;
+}
+
+.btn-add-stock:hover {
+  background: #059669;
+}
+
+/* Modal Form Spacing */
+.modal-form-group {
+  margin-top: 20px;
+}
+
+.modal-form-actions {
+  margin-top: 20px;
+}

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import './Users.css';
 
 interface User {
   user_id: number;
@@ -303,7 +304,7 @@ function Users({ token, userRole }: UsersProps) {
         <div className="section-header">
           <h2>🚫 Không có quyền truy cập</h2>
         </div>
-        <p style={{ textAlign: 'center', color: '#666', marginTop: '40px' }}>
+        <p className="access-denied-message">
           Chỉ Admin mới có quyền quản lý tài khoản.
         </p>
       </div>
@@ -334,64 +335,49 @@ function Users({ token, userRole }: UsersProps) {
         )}
 
         {!loading && users.length > 0 && (
-          <table>
+          <table className="users-table">
             <thead>
               <tr>
-                <th style={{ width: '50px' }}>ID</th>
+                <th className="col-id">ID</th>
                 <th>Email</th>
                 <th>Họ Tên</th>
                 <th>Số Điện Thoại</th>
-                <th style={{ width: '130px' }}>Vai Trò</th>
-                <th style={{ width: '100px' }}>Trạng Thái</th>
-                <th style={{ width: '110px' }}>Ngày Tạo</th>
-                <th style={{ width: '250px' }}>Thao Tác</th>
+                <th className="col-role">Vai Trò</th>
+                <th className="col-status">Trạng Thái</th>
+                <th className="col-date">Ngày Tạo</th>
+                <th className="col-actions">Thao Tác</th>
               </tr>
             </thead>
             <tbody>
               {users.map((user) => (
-                <tr key={user.user_id} style={{
-                  background: user.status !== 'active' ? '#fee2e2' : 'transparent'
-                }}>
+                <tr 
+                  key={user.user_id} 
+                  className={user.status !== 'active' ? 'inactive-user' : ''}
+                >
                   <td>{user.user_id}</td>
                   <td><strong>{user.email}</strong></td>
                   <td>{user.full_name}</td>
-                  <td>{user.phone || <em style={{ color: '#999' }}>N/A</em>}</td>
+                  <td>{user.phone || <em className="na-text">N/A</em>}</td>
                   <td>
-                    <span style={{
-                      padding: '4px 12px',
-                      borderRadius: '12px',
-                      fontSize: '13px',
-                      fontWeight: '600',
-                      background: getRoleColor(user.role) + '20',
-                      color: getRoleColor(user.role)
-                    }}>
+                    <span className={`role-badge ${user.role}`}>
                       {getRoleText(user.role)}
                     </span>
                   </td>
                   <td>
-                    <span style={{
-                      padding: '4px 12px',
-                      borderRadius: '12px',
-                      fontSize: '13px',
-                      fontWeight: '600',
-                      background: getStatusColor(user.status).bg,
-                      color: getStatusColor(user.status).color
-                    }}>
+                    <span className={`status-badge ${user.status}`}>
                       {getStatusText(user.status)}
                     </span>
                   </td>
                   <td>{formatDate(user.created_at)}</td>
                   <td className="actions">
                     <button 
-                      className="btn-action" 
-                      style={{ background: '#3b82f6', color: 'white' }}
+                      className="btn-action btn-edit"
                       onClick={() => openEditModal(user)}
                     >
                       Sửa
                     </button>
                     <button 
-                      className="btn-action" 
-                      style={{ background: '#f59e0b', color: 'white' }}
+                      className="btn-action btn-reset-pw"
                       onClick={() => openResetPasswordModal(user)}
                     >
                       Reset PW
@@ -419,7 +405,7 @@ function Users({ token, userRole }: UsersProps) {
             <h3>Tạo User Mới</h3>
             
             <div className="form-group">
-              <label>Email: <span style={{ color: 'red' }}>*</span></label>
+              <label>Email: <span className="required-marker">*</span></label>
               <input
                 type="email"
                 value={formData.email}
@@ -429,7 +415,7 @@ function Users({ token, userRole }: UsersProps) {
             </div>
 
             <div className="form-group">
-              <label>Mật khẩu: <span style={{ color: 'red' }}>*</span></label>
+              <label>Mật khẩu: <span className="required-marker">*</span></label>
               <input
                 type="password"
                 value={formData.password}
@@ -439,7 +425,7 @@ function Users({ token, userRole }: UsersProps) {
             </div>
 
             <div className="form-group">
-              <label>Họ tên: <span style={{ color: 'red' }}>*</span></label>
+              <label>Họ tên: <span className="required-marker">*</span></label>
               <input
                 type="text"
                 value={formData.full_name}
@@ -469,7 +455,7 @@ function Users({ token, userRole }: UsersProps) {
             </div>
 
             <div className="form-group">
-              <label>Vai trò: <span style={{ color: 'red' }}>*</span></label>
+              <label>Vai trò: <span className="required-marker">*</span></label>
               <select
                 value={formData.role}
                 onChange={(e) => setFormData({ ...formData, role: e.target.value as any })}
@@ -504,13 +490,13 @@ function Users({ token, userRole }: UsersProps) {
                 type="email"
                 value={formData.email}
                 disabled
-                style={{ background: '#f3f4f6', cursor: 'not-allowed' }}
+                className="input-disabled"
               />
-              <small style={{ color: '#666' }}>Email không thể thay đổi</small>
+              <small className="input-helper-text">Email không thể thay đổi</small>
             </div>
 
             <div className="form-group">
-              <label>Họ tên: <span style={{ color: 'red' }}>*</span></label>
+              <label>Họ tên: <span className="required-marker">*</span></label>
               <input
                 type="text"
                 value={formData.full_name}
@@ -578,12 +564,12 @@ function Users({ token, userRole }: UsersProps) {
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <h3>Reset Mật Khẩu</h3>
             
-            <p style={{ marginBottom: '20px', color: '#666' }}>
+            <p className="reset-password-message">
               Reset mật khẩu cho: <strong>{selectedUser.email}</strong>
             </p>
 
             <div className="form-group">
-              <label>Mật khẩu mới: <span style={{ color: 'red' }}>*</span></label>
+              <label>Mật khẩu mới: <span className="required-marker">*</span></label>
               <input
                 type="password"
                 value={newPassword}

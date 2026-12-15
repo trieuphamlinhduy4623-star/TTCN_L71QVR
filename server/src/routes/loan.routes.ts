@@ -37,4 +37,7 @@ router.get('/', requireRole(['librarian', 'admin']), loanController.getAllLoans)
 // POST /api/loans/:id/pay-fine - Thanh toán phí phạt
 router.post('/:id/pay-fine', requireRole(['librarian', 'admin']), loanController.payFine);
 
+// POST /api/loans/:id/report-damage - Báo cáo sách hỏng/mất
+router.post('/:id/report-damage', requireRole(['librarian', 'admin']), loanController.reportDamage);
+
 export default router;

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import './SearchBooks.css';
 
 interface Author {
   author_id: number;
@@ -28,11 +29,6 @@ interface Book {
 interface Category {
   category_id: number;
   name: string;
-}
-
-interface SearchBooksProps {
-  token: string;
-  onViewDetail: (bookId: number) => void;
 }
 
 function SearchBooks({ token, onViewDetail }: SearchBooksProps) {
@@ -138,48 +134,34 @@ function SearchBooks({ token, onViewDetail }: SearchBooksProps) {
       </div>
 
       {/* Search Form */}
-      <form onSubmit={handleSearch} style={{ marginBottom: '20px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '10px', marginBottom: '15px' }}>
+      <form onSubmit={handleSearch} className="search-form-wrapper">
+        <div className="search-input-row">
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Tìm theo tên sách, tác giả..."
-            style={{
-              padding: '12px',
-              fontSize: '15px',
-              border: '2px solid #e5e7eb',
-              borderRadius: '8px'
-            }}
+            className="search-text-input"
           />
           <button 
             type="submit" 
-            className="btn btn-primary"
-            style={{ padding: '0 30px' }}
+            className="btn btn-primary search-submit-button"
           >
             🔍 Tìm kiếm
           </button>
         </div>
 
         {/* Filters */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: '10px',
-          marginBottom: '15px'
-        }}>
+        <div className="filters-row">
           {/* Thể loại */}
-          <div>
-            <label style={{ display: 'block', marginBottom: '5px', fontSize: '14px', fontWeight: '500' }}>
-              Thể loại:
-            </label>
+          <div className="filter-item">
+            <label>Thể loại:</label>
             <select
               value={selectedCategory}
               onChange={(e) => {
                 setSelectedCategory(e.target.value ? parseInt(e.target.value) : '');
                 setPage(1);
               }}
-              style={{ width: '100%', padding: '8px', borderRadius: '5px', border: '1px solid #ddd' }}
             >
               <option value="">Tất cả</option>
               {categories.map(cat => (
@@ -191,10 +173,8 @@ function SearchBooks({ token, onViewDetail }: SearchBooksProps) {
           </div>
 
           {/* Năm xuất bản */}
-          <div>
-            <label style={{ display: 'block', marginBottom: '5px', fontSize: '14px', fontWeight: '500' }}>
-              Năm xuất bản:
-            </label>
+          <div className="filter-item">
+            <label>Năm xuất bản:</label>
             <input
               type="number"
               value={selectedYear}
@@ -205,13 +185,12 @@ function SearchBooks({ token, onViewDetail }: SearchBooksProps) {
               placeholder="Ví dụ: 2010"
               min="1900"
               max={new Date().getFullYear()}
-              style={{ width: '100%', padding: '8px', borderRadius: '5px', border: '1px solid #ddd' }}
             />
           </div>
 
           {/* Chỉ sách còn */}
-          <div style={{ display: 'flex', alignItems: 'center', paddingTop: '28px' }}>
-            <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+          <div className="filter-checkbox-wrapper">
+            <label className="filter-checkbox-label">
               <input
                 type="checkbox"
                 checked={availableOnly}
@@ -219,19 +198,18 @@ function SearchBooks({ token, onViewDetail }: SearchBooksProps) {
                   setAvailableOnly(e.target.checked);
                   setPage(1);
                 }}
-                style={{ marginRight: '8px', width: '18px', height: '18px', cursor: 'pointer' }}
+                className="filter-checkbox-input"
               />
               <span>Chỉ hiển thị sách còn</span>
             </label>
           </div>
 
           {/* Reset button */}
-          <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+          <div className="filter-reset-wrapper">
             <button
               type="button"
               onClick={handleResetFilters}
-              className="btn"
-              style={{ width: '100%', background: '#6b7280' }}
+              className="btn filter-reset-button"
             >
               🔄 Đặt lại
             </button>
@@ -241,13 +219,7 @@ function SearchBooks({ token, onViewDetail }: SearchBooksProps) {
 
       {/* Result count */}
       {!loading && books.length > 0 && (
-        <div style={{ 
-          marginBottom: '15px', 
-          padding: '12px', 
-          background: '#f0f9ff', 
-          borderRadius: '8px',
-          border: '1px solid #bae6fd'
-        }}>
+        <div className="result-count-banner">
           <strong>📚 Tìm thấy {total} cuốn sách</strong>
           {' - '}
           <span>Trang {page}/{totalPages}</span>
@@ -265,127 +237,55 @@ function SearchBooks({ token, onViewDetail }: SearchBooksProps) {
       {/* Books Grid */}
       {!loading && books.length > 0 && (
         <>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-            gap: '20px',
-            marginBottom: '20px'
-          }}>
+          <div className="book-grid-container">
             {books.map(book => (
               <div
                 key={book.book_id}
-                style={{
-                  border: '1px solid #e5e7eb',
-                  borderRadius: '12px',
-                  padding: '20px',
-                  background: 'white',
-                  transition: 'all 0.3s',
-                  cursor: 'pointer',
-                  boxShadow: '0 2px 4px rgba(0,0,0,0.05)'
-                }}
-                onMouseOver={(e) => {
-                  e.currentTarget.style.boxShadow = '0 8px 16px rgba(0,0,0,0.1)';
-                  e.currentTarget.style.transform = 'translateY(-4px)';
-                }}
-                onMouseOut={(e) => {
-                  e.currentTarget.style.boxShadow = '0 2px 4px rgba(0,0,0,0.05)';
-                  e.currentTarget.style.transform = 'translateY(0)';
-                }}
+                className="book-card-item"
                 onClick={() => onViewDetail(book.book_id)}
               >
                 {/* Book cover placeholder */}
-                <div style={{
-                  width: '100%',
-                  height: '200px',
-                  background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                  borderRadius: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: '15px',
-                  color: 'white',
-                  fontSize: '48px'
-                }}>
+                <div className="book-cover-image">
                   📘
                 </div>
 
                 {/* Book title */}
-                <h3 style={{
-                  fontSize: '18px',
-                  marginBottom: '10px',
-                  color: '#1f2937',
-                  fontWeight: '600',
-                  minHeight: '50px',
-                  display: '-webkit-box',
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: 'vertical',
-                  overflow: 'hidden'
-                }}>
+                <h3 className="book-title-text">
                   {book.title}
                 </h3>
 
                 {/* Authors */}
-                <p style={{ 
-                  fontSize: '14px', 
-                  color: '#6b7280', 
-                  marginBottom: '8px',
-                  minHeight: '20px'
-                }}>
+                <p className="book-authors-text">
                   ✍️ {book.authors.map(a => a.name).join(', ') || 'Chưa có tác giả'}
                 </p>
 
                 {/* Category & Year */}
-                <div style={{ 
-                  fontSize: '13px', 
-                  color: '#9ca3af', 
-                  marginBottom: '12px',
-                  display: 'flex',
-                  gap: '10px',
-                  flexWrap: 'wrap'
-                }}>
+                <div className="book-meta-row">
                   {book.category_name && (
-                    <span style={{
-                      background: '#e0e7ff',
-                      color: '#4f46e5',
-                      padding: '2px 8px',
-                      borderRadius: '12px',
-                      fontSize: '12px'
-                    }}>
+                    <span className="book-category-badge">
                       {book.category_name}
                     </span>
                   )}
                   {book.publish_year && (
-                    <span style={{
-                      background: '#fef3c7',
-                      color: '#d97706',
-                      padding: '2px 8px',
-                      borderRadius: '12px',
-                      fontSize: '12px'
-                    }}>
+                    <span className="book-year-badge">
                       {book.publish_year}
                     </span>
                   )}
                 </div>
 
                 {/* Availability */}
-                <div style={{
-                  padding: '10px',
-                  borderRadius: '8px',
-                  background: book.available_quantity > 0 ? '#d1fae5' : '#fee2e2',
-                  border: `1px solid ${book.available_quantity > 0 ? '#6ee7b7' : '#fca5a5'}`,
-                  textAlign: 'center'
-                }}>
+                <div className={`book-availability-box ${book.available_quantity > 0 ? 'available' : 'unavailable'}`}>
                   {book.available_quantity > 0 ? (
                     <>
-                      <div style={{ fontSize: '14px', fontWeight: '600', color: '#059669' }}>
+                      <div className="availability-main-text available-color">
                         ✅ Còn {book.available_quantity} cuốn
                       </div>
-                      <div style={{ fontSize: '12px', color: '#047857' }}>
+                      <div className="availability-sub-text">
                         Tổng: {book.quantity} cuốn
                       </div>
                     </>
                   ) : (
-                    <div style={{ fontSize: '14px', fontWeight: '600', color: '#dc2626' }}>
+                    <div className="availability-main-text unavailable-color">
                       ❌ Hết sách
                     </div>
                   )}
@@ -393,12 +293,7 @@ function SearchBooks({ token, onViewDetail }: SearchBooksProps) {
 
                 {/* View detail button */}
                 <button
-                  className="btn btn-primary"
-                  style={{ 
-                    width: '100%', 
-                    marginTop: '15px',
-                    padding: '10px'
-                  }}
+                  className="btn btn-primary book-view-button"
                   onClick={(e) => {
                     e.stopPropagation();
                     onViewDetail(book.book_id);
@@ -412,31 +307,23 @@ function SearchBooks({ token, onViewDetail }: SearchBooksProps) {
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div style={{
-              display: 'flex',
-              justifyContent: 'center',
-              gap: '10px',
-              alignItems: 'center',
-              marginTop: '20px'
-            }}>
+            <div className="pagination-controls">
               <button
                 onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="btn"
-                style={{ padding: '8px 16px' }}
+                className="btn pagination-btn"
               >
                 ← Trước
               </button>
 
-              <span style={{ padding: '0 15px', fontSize: '15px', fontWeight: '500' }}>
+              <span className="pagination-text">
                 Trang {page} / {totalPages}
               </span>
 
               <button
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages}
-                className="btn"
-                style={{ padding: '8px 16px' }}
+                className="btn pagination-btn"
               >
                 Sau →
               </button>
