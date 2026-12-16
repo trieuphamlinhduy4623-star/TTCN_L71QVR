@@ -76,7 +76,7 @@ function Dashboard({ token, userInfo, onLogout }: DashboardProps) {
   return (
     <div className="dashboard">
       {/* Sidebar Navigation */}
-      <aside className="dashboard-sidebar">
+      <aside className={`dashboard-sidebar ${userInfo?.role === 'admin' ? 'dashboard-sidebar--admin' : ''}`}>
         <div className="sidebar-header">
           <h1 className="sidebar-logo">📚 Thư viện số</h1>
           <div className="sidebar-user">
@@ -215,9 +215,9 @@ function Dashboard({ token, userInfo, onLogout }: DashboardProps) {
         </nav>
 
         <div className="sidebar-footer">
-          <Button variant="secondary" fullWidth onClick={onLogout}>
+          <button type="button" className="sidebar-logout-btn" onClick={onLogout}>
             Đăng xuất
-          </Button>
+          </button>
         </div>
       </aside>
 

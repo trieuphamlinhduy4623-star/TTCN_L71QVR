@@ -45,22 +45,24 @@ function App() {
 
   return (
     <ToastProvider>
-      <div className="container">
-        {currentPage === 'login' ? (
+      {currentPage === 'login' ? (
+        <div className="auth-container">
           <Login 
             onSwitchToRegister={() => setCurrentPage('register')}
             onLoginSuccess={handleLoginSuccess}
           />
-        ) : currentPage === 'register' ? (
+        </div>
+      ) : currentPage === 'register' ? (
+        <div className="auth-container">
           <Register onSwitchToLogin={() => setCurrentPage('login')} />
-        ) : (
-          <Dashboard 
-            token={token} 
-            userInfo={userInfo}
-            onLogout={handleLogout}
-          />
-        )}
-      </div>
+        </div>
+      ) : (
+        <Dashboard 
+          token={token} 
+          userInfo={userInfo}
+          onLogout={handleLogout}
+        />
+      )}
       <ToastContainer />
     </ToastProvider>
   );

@@ -10,7 +10,7 @@
  */
 
 import { ButtonHTMLAttributes, ReactNode } from 'react';
-import './Button.css';
+import './button.css';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'success' | 'warning' | 'danger' | 'secondary';
