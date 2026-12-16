@@ -6,11 +6,23 @@ interface Setting {
   description: string;
 }
 
+let cachedSettingsTable: 'settings' | 'system_settings' | null = null;
+
+async function getSettingsTable(): Promise<'settings' | 'system_settings'> {
+  if (cachedSettingsTable) return cachedSettingsTable;
+  const res = await pool.query(
+    `SELECT to_regclass('public.settings') AS s, to_regclass('public.system_settings') AS ss`
+  );
+  cachedSettingsTable = res.rows[0]?.s ? 'settings' : (res.rows[0]?.ss ? 'system_settings' : 'settings');
+  return cachedSettingsTable;
+}
+
 /**
  * Lay tat ca settings
  */
 export async function getAllSettings(): Promise<Setting[]> {
-  const result = await pool.query<Setting>('SELECT * FROM settings ORDER BY key');
+  const table = await getSettingsTable();
+  const result = await pool.query<Setting>(`SELECT * FROM ${table} ORDER BY key`);
   return result.rows;
 }
 
@@ -18,8 +30,9 @@ export async function getAllSettings(): Promise<Setting[]> {
  * Lay setting theo key
  */
 export async function getSettingByKey(key: string): Promise<Setting | null> {
+  const table = await getSettingsTable();
   const result = await pool.query<Setting>(
-    'SELECT * FROM settings WHERE key = $1',
+    `SELECT * FROM ${table} WHERE key = $1`,
     [key]
   );
   return result.rows[0] || null;
@@ -45,8 +58,9 @@ export async function getSettingNumber(key: string, defaultValue: number = 0): P
  * Cap nhat setting
  */
 export async function updateSetting(key: string, value: string): Promise<Setting> {
+  const table = await getSettingsTable();
   const result = await pool.query<Setting>(
-    `UPDATE settings SET value = $1 WHERE key = $2 RETURNING *`,
+    `UPDATE ${table} SET value = $1 WHERE key = $2 RETURNING *`,
     [value, key]
   );
 
@@ -64,13 +78,14 @@ export async function updateMultipleSettings(settings: { key: string; value: str
   const client = await pool.connect();
   
   try {
+    const table = await getSettingsTable();
     await client.query('BEGIN');
     
     const updatedSettings: Setting[] = [];
     
     for (const { key, value } of settings) {
       const result = await client.query<Setting>(
-        'UPDATE settings SET value = $1 WHERE key = $2 RETURNING *',
+        `UPDATE ${table} SET value = $1 WHERE key = $2 RETURNING *`,
         [value, key]
       );
       

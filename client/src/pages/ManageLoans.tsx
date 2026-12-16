@@ -58,7 +58,7 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
 
   useEffect(() => {
     fetchLoans();
-  }, []);
+  }, [filterStatus]);
 
   const fetchLoans = async () => {
     try {
@@ -295,28 +295,28 @@ function ManageLoans({ token, userRole }: ManageLoansProps) {
         <div className="status-tabs">
           <button 
             className={`status-tab ${filterStatus === 'all' ? 'active' : ''}`}
-            onClick={() => { setFilterStatus('all'); fetchLoans(); }}
+            onClick={() => setFilterStatus('all')}
           >
             <span className="tab-icon">📋</span>
             <span className="tab-text">Tất cả ({stats.total})</span>
           </button>
           <button 
             className={`status-tab primary ${filterStatus === 'dang_muon' ? 'active' : ''}`}
-            onClick={() => { setFilterStatus('dang_muon'); fetchLoans(); }}
+            onClick={() => setFilterStatus('dang_muon')}
           >
             <span className="tab-icon">📖</span>
             <span className="tab-text">Đang mượn ({stats.borrowing})</span>
           </button>
           <button 
             className={`status-tab danger ${filterStatus === 'qua_han' ? 'active' : ''}`}
-            onClick={() => { setFilterStatus('qua_han'); fetchLoans(); }}
+            onClick={() => setFilterStatus('qua_han')}
           >
             <span className="tab-icon">⚠️</span>
             <span className="tab-text">Quá hạn ({stats.overdue})</span>
           </button>
           <button 
             className={`status-tab success ${filterStatus === 'da_tra' ? 'active' : ''}`}
-            onClick={() => { setFilterStatus('da_tra'); fetchLoans(); }}
+            onClick={() => setFilterStatus('da_tra')}
           >
             <span className="tab-icon">✅</span>
             <span className="tab-text">Đã trả ({stats.returned})</span>

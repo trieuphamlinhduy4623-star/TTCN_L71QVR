@@ -10,7 +10,7 @@ const router = Router();
 router.get(
   '/reader',
   authenticateToken,
-  requireRole('reader', 'librarian', 'admin'),
+  requireRole(['reader', 'librarian', 'admin']),
   (req: AuthRequest, res: Response) => {
     res.json({
       success: true,
@@ -27,7 +27,7 @@ router.get(
 router.get(
   '/librarian',
   authenticateToken,
-  requireRole('librarian', 'admin'),
+  requireRole(['librarian', 'admin']),
   (req: AuthRequest, res: Response) => {
     res.json({
       success: true,
@@ -44,7 +44,7 @@ router.get(
 router.get(
   '/admin',
   authenticateToken,
-  requireRole('admin'),
+  requireRole(['admin']),
   (req: AuthRequest, res: Response) => {
     res.json({
       success: true,

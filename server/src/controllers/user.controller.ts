@@ -174,7 +174,7 @@ export async function createUser(req: AuthRequest, res: Response): Promise<void>
 export async function updateUser(req: AuthRequest, res: Response): Promise<void> {
   try {
     const id = parseInt(req.params.id);
-    const { full_name, phone, role, is_active } = req.body;
+    const { full_name, phone, address, role, status } = req.body;
 
     if (isNaN(id)) {
       res.status(400).json({
@@ -192,11 +192,20 @@ export async function updateUser(req: AuthRequest, res: Response): Promise<void>
       return;
     }
 
+    if (status && !['active', 'suspended', 'inactive'].includes(status)) {
+      res.status(400).json({
+        success: false,
+        message: 'Trang thai khong hop le'
+      });
+      return;
+    }
+
     const user = await userService.updateUser(id, {
       full_name,
       phone,
+      address,
       role,
-      is_active
+      status
     });
 
     res.json(user);

@@ -97,7 +97,7 @@ export async function createLoanFromReservation(input: CreateLoanFromReservation
     // ────────────────────────────────────────────────────
     const settingsResult = await client.query(
       `SELECT key, value FROM system_settings 
-       WHERE key IN ('loan_period_days', 'max_renewals')`
+       WHERE key IN ('loan_period_days', 'max_loan_days', 'max_renewals')`
     );
     
     const settings: any = {};
@@ -105,7 +105,7 @@ export async function createLoanFromReservation(input: CreateLoanFromReservation
       settings[row.key] = row.value;
     });
     
-    const loanPeriodDays = parseInt(settings.loan_period_days || '14');
+    const loanPeriodDays = parseInt(settings.loan_period_days || settings.max_loan_days || '14');
     const maxRenewals = parseInt(settings.max_renewals || '2');
     
     // Tính due_date
@@ -313,7 +313,7 @@ export async function createDirectLoan(input: CreateDirectLoanInput) {
     // ────────────────────────────────────────────────────
     const settingsResult = await client.query(
       `SELECT key, value FROM system_settings 
-       WHERE key IN ('loan_period_days', 'max_renewals')`
+       WHERE key IN ('loan_period_days', 'max_loan_days', 'max_renewals')`
     );
     
     const settings: any = {};
@@ -321,7 +321,7 @@ export async function createDirectLoan(input: CreateDirectLoanInput) {
       settings[row.key] = row.value;
     });
     
-    const loanPeriodDays = parseInt(settings.loan_period_days || '14');
+    const loanPeriodDays = parseInt(settings.loan_period_days || settings.max_loan_days || '14');
     const maxRenewals = parseInt(settings.max_renewals || '2');
     
     const dueDate = new Date();
@@ -555,7 +555,7 @@ export async function renewLoan(loan_id: number, user_id: number) {
     // 3. TÍNH HẠN TRẢ MỚI
     // ────────────────────────────────────────────────────
     const settingsResult = await client.query(
-      `SELECT value FROM system_settings WHERE key = 'loan_period_days'`
+      `SELECT value FROM system_settings WHERE key IN ('loan_period_days', 'max_loan_days') LIMIT 1`
     );
     const loanPeriodDays = parseInt(settingsResult.rows[0]?.value || '14');
     

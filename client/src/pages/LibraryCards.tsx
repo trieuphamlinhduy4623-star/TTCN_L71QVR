@@ -163,8 +163,8 @@ function LibraryCards({ token, userRole }: LibraryCardsProps) {
   };
 
   // Thay đổi trạng thái thẻ
-  const handleChangeStatus = async (cardId: number, newStatus: string) => {
-    if (!confirm(`Bạn có chắc muốn ${newStatus === 'locked' ? 'tạm khóa' : 'kích hoạt'} thẻ này?`)) return;
+  const handleChangeStatus = async (cardId: number, newStatus: 'active' | 'suspended') => {
+    if (!confirm(`Bạn có chắc muốn ${newStatus === 'suspended' ? 'tạm khóa' : 'kích hoạt'} thẻ này?`)) return;
 
     setLoading(true);
     setMessage('');
@@ -250,7 +250,7 @@ function LibraryCards({ token, userRole }: LibraryCardsProps) {
     switch (status) {
       case 'active': return '#10b981';
       case 'expired': return '#ef4444';
-      case 'locked': return '#f59e0b';
+      case 'suspended': return '#f59e0b';
       default: return '#6b7280';
     }
   };
@@ -259,7 +259,7 @@ function LibraryCards({ token, userRole }: LibraryCardsProps) {
     switch (status) {
       case 'active': return 'Hoạt động';
       case 'expired': return 'Hết hạn';
-      case 'locked': return 'Tạm khóa';
+      case 'suspended': return 'Tạm khóa';
       default: return 'N/A';
     }
   };
@@ -307,14 +307,14 @@ function LibraryCards({ token, userRole }: LibraryCardsProps) {
               {cards.map((card) => (
                 <tr key={card.card_id} style={{
                   background: card.status === 'expired' ? '#fee2e2' :
-                              card.status === 'locked' ? '#fef3c7' :
+                              card.status === 'suspended' ? '#fef3c7' :
                               isExpiringSoon(card.expiry_date) ? '#fef3c7' : 'transparent'
                 }}>
                   <td><strong>{card.card_number}</strong></td>
                   <td>{card.user_full_name}</td>
                   <td>{card.user_email}</td>
                   <td>{card.user_phone || <em style={{ color: '#999' }}>N/A</em>}</td>
-                  <td>{formatDate(card.issue_date)}</td>
+                  <td>{formatDate(card.issued_date)}</td>
                   <td>
                     {formatDate(card.expiry_date)}
                     {isExpiringSoon(card.expiry_date) && (
@@ -347,12 +347,12 @@ function LibraryCards({ token, userRole }: LibraryCardsProps) {
                           <button 
                             className="btn-action" 
                             style={{ background: '#f59e0b', color: 'white' }}
-                            onClick={() => handleChangeStatus(card.card_id, 'locked')}
+                            onClick={() => handleChangeStatus(card.card_id, 'suspended')}
                           >
                             Khóa
                           </button>
                         )}
-                        {card.status === 'locked' && (
+                        {card.status === 'suspended' && (
                           <button 
                             className="btn-action" 
                             style={{ background: '#10b981', color: 'white' }}

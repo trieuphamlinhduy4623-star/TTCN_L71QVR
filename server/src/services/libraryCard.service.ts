@@ -187,11 +187,21 @@ export async function renewLibraryCard(
  */
 export async function deleteLibraryCard(id: number): Promise<void> {
   // Kiem tra xem co phieu muon dang hoat dong khong
+  const cardResult = await pool.query(
+    'SELECT user_id FROM library_cards WHERE card_id = $1',
+    [id]
+  );
+
+  if (cardResult.rows.length === 0) {
+    throw new Error('Khong tim thay the doc gia');
+  }
+
+  const userId = cardResult.rows[0].user_id;
   const loanCheck = await pool.query(
     `SELECT COUNT(*) as count 
      FROM book_loans 
-     WHERE card_id = $1 AND status IN ('borrowed', 'overdue')`,
-    [id]
+     WHERE user_id = $1 AND return_date IS NULL AND status IN ('dang_muon', 'qua_han')`,
+    [userId]
   );
 
   const count = parseInt(loanCheck.rows[0].count);

@@ -353,7 +353,7 @@ export async function deleteBook(id: number): Promise<void> {
     const loanCheck = await client.query(
       `SELECT COUNT(*) as count 
        FROM book_loans
-       WHERE book_id = $1 AND status IN ('borrowed', 'overdue')`,
+       WHERE book_id = $1 AND return_date IS NULL AND status IN ('dang_muon', 'qua_han')`,
       [id]
     );
 
